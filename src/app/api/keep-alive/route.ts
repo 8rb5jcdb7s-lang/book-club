@@ -1,11 +1,13 @@
 import { createClient } from '@supabase/supabase-js'
-import { notifyLastToRate } from '@/lib/notifications'
+import { notifyDeadlines, notifyLastToRate } from '@/lib/notifications'
 
 // Called once a day by Vercel Cron (see vercel.json). Two jobs:
 //  1. Keep Supabase awake: free-tier projects pause after 7 days without
 //     activity, so this makes sure the database always sees traffic.
 //  2. Send the "you're the only one who hasn't rated" nudge, which waits a
 //     couple of days and so can't be sent at the moment someone rates.
+//  3. Send the finish-date reminders (a week before, and on the day) to
+//     members who haven't finished the current book.
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: Request) {
@@ -31,16 +33,23 @@ export async function GET(request: Request) {
 
   // A failed nudge must never make the keep-alive look broken.
   let nudges = 0
+  let reminders = 0
+  let siteUrl = new URL(request.url).origin
   try {
     const configured = process.env.NEXT_PUBLIC_SITE_URL
-    const siteUrl =
-      configured && !/localhost|127\.0\.0\.1/.test(configured)
-        ? configured.replace(/\/$/, '')
-        : new URL(request.url).origin
+    if (configured && !/localhost|127\.0\.0\.1/.test(configured)) {
+      siteUrl = configured.replace(/\/$/, '')
+    }
     nudges = await notifyLastToRate(siteUrl)
   } catch (e) {
     console.error('[keep-alive] nudge check failed', e)
   }
 
-  return Response.json({ ok: true, at: new Date().toISOString(), nudges })
+  try {
+    reminders = await notifyDeadlines(siteUrl)
+  } catch (e) {
+    console.error('[keep-alive] deadline reminders failed', e)
+  }
+
+  return Response.json({ ok: true, at: new Date().toISOString(), nudges, reminders })
 }

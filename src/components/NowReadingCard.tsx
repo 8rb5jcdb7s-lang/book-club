@@ -86,13 +86,19 @@ export default function NowReadingCard({
           const finishDate = todayStr(new Date(f.finished_at))
           const elapsed = Math.max(0, daysBetween(book.date_started!, finishDate))
           const percent = Math.min(100, (elapsed / schedule.totalDays!) * 100)
+          // Finishing after the target pins the flag to the end of the bar,
+          // so say how far past it they were.
+          const lateDays = book.target_finish_date
+            ? Math.max(0, daysBetween(book.target_finish_date, finishDate))
+            : 0
           return {
             finisher: f,
             place: i,
             percent,
+            lateDays,
             label: `${f.profile.display_name} finished ${formatDate(finishDate, {
               withYear: false,
-            })}`,
+            })}${lateDays > 0 ? `, ${days(lateDays)} past the date` : ''}`,
           }
         })
       : []
@@ -194,6 +200,11 @@ export default function NowReadingCard({
                         size={6}
                         tooltip={flag.label}
                       />
+                      {flag.lateDays > 0 && (
+                        <span className="absolute -top-2 left-1/2 ml-1.5 rounded-full border-[1.5px] border-ink bg-rose-200 px-1 text-[9px] leading-[13px] font-extrabold whitespace-nowrap text-ink tabular-nums">
+                          +{flag.lateDays}d
+                        </span>
+                      )}
                       <span className="h-2.5 w-0.5 bg-stone-400" />
                     </span>
                   )
@@ -239,7 +250,11 @@ export default function NowReadingCard({
             {!everyoneDone && schedule.onPacePage !== null && book.page_count && (
               <p className="panel mt-3 px-3 py-2 text-sm text-stone-700">
                 {overdue ? (
-                  <>The plan was to be done by now — all {book.page_count} pages.</>
+                  <>
+                    <span className="font-semibold text-stone-900">Overtime:</span>{' '}
+                    {days(Math.abs(schedule.daysLeft ?? 0))} past the finish date. No rush, hit
+                    &ldquo;I finished it!&rdquo; whenever you cross the line.
+                  </>
                 ) : (
                   <>
                     To be on pace today ({formatDate(today, { withYear: false })}) you&apos;d be

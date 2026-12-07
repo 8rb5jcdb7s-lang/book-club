@@ -1,18 +1,22 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { daysBetween, formatDate, todayStr } from '@/lib/dates'
+import { readingSchedule } from '@/lib/pace'
+import { reminderDue } from '@/lib/reminders'
 import {
   renderBookEmail,
   renderFinishLineEmail,
   type FinishLineEmail,
 } from '@/lib/emailTemplates'
 
-// The club only gets three kinds of email, each at most once per book (and
+// The club only gets a handful of emails, each at most once per book (and
 // per person where it's about a person):
 //   1. a new book was started
 //   2. someone finished the current book
 //   3. you're the only one who hasn't rated a finished book, and have been
 //      for a couple of days (checked by the daily cron, not on the spot)
+//   4. a week before the finish date, and on the day itself — only to the
+//      members who haven't pressed "I finished it!" (daily cron)
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
 type Member = {
@@ -433,6 +437,82 @@ export async function notifyLastToRate(siteUrl: string): Promise<number> {
       text: plainText(subject, paragraphs, button),
       html,
     }))
+    sent += 1
+  }
+
+  return sent
+}
+
+/**
+ * Email 4: deadline reminders for the current book — about a week before the
+ * finish date and on the day itself. Only members who haven't pressed
+ * "I finished it!" get one; each is sent once per book, so moving the finish
+ * date later doesn't send it again. Nothing goes out after the date. Run daily.
+ */
+export async function notifyDeadlines(siteUrl: string): Promise<number> {
+  if (!canNotify()) return 0
+  const admin = createAdminClient()
+  if (!admin) return 0
+
+  const { data: books } = await admin.from('books').select('*').eq('status', 'reading')
+  let sent = 0
+
+  for (const book of books ?? []) {
+    const due = reminderDue(book.date_started, book.target_finish_date, todayStr())
+    if (!due) continue
+
+    const [members, { data: finishes }] = await Promise.all([
+      loadMembers(admin),
+      admin.from('book_finishes').select('user_id, finished_at').eq('book_id', book.id),
+    ])
+    const finishedIds = new Set((finishes ?? []).map((f) => f.user_id as string))
+    const stillReading = members.filter((m) => !finishedIds.has(m.id))
+    const recipients = stillReading.filter((m) => m.wantsEmail)
+    // Everyone's done (or muted): no reminder, and nothing claimed.
+    if (recipients.length === 0) continue
+
+    const logId = await claim(admin, due.kind, book.id)
+    if (!logId) continue
+
+    const card = finishLineData(book as BookRow, members, finishes ?? [])
+    const schedule = readingSchedule(book)
+    const doneCount = finishedIds.size
+    const progress =
+      doneCount === 0
+        ? 'Nobody has finished yet, so first place is still up for grabs.'
+        : `${doneCount} of ${members.length} ${doneCount === 1 ? 'has' : 'have'} already finished.`
+    const button = { href: siteUrl, label: 'Open Book Club' }
+
+    await sendToAll(admin, logId, recipients, (member) => {
+      let subject: string
+      let paragraphs: string[]
+      if (due.kind === 'week_left') {
+        const left = due.daysLeft === 7 ? 'One week' : `${due.daysLeft} days`
+        subject = `${left} left to finish ${book.title}`
+        paragraphs = [
+          `${left} to go, ${member.name}: the club is aiming to finish “${book.title}” by ${formatDate(
+            book.target_finish_date,
+            { withYear: false }
+          )}.`,
+          schedule.onPacePage !== null && book.page_count
+            ? `On an even pace you'd be around page ${Math.max(1, schedule.onPacePage)} of ${
+                book.page_count
+              } today. ${progress}`
+            : progress,
+        ]
+      } else {
+        subject = `Today is the finish date for ${book.title}`
+        paragraphs = [
+          `Today is the day the club set for finishing “${book.title}”, ${member.name}. ${progress}`,
+          'Not there yet? Nothing happens automatically. Press “I finished it!” whenever you cross the line.',
+        ]
+      }
+      return {
+        subject,
+        text: plainText(subject, paragraphs, button),
+        html: renderFinishLineEmail({ headline: subject, paragraphs, button, ...card }),
+      }
+    })
     sent += 1
   }
 

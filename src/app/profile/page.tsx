@@ -20,6 +20,8 @@ const EMAIL_KINDS: Record<string, string> = {
   book_started: 'New book',
   finished: 'Someone finished',
   last_to_rate: 'Rating nudge',
+  week_left: 'One week to go',
+  due_today: 'Finish date',
 }
 
 export default async function ProfilePage() {
