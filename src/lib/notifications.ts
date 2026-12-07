@@ -504,7 +504,6 @@ export async function notifyDeadlines(siteUrl: string): Promise<number> {
         subject = `Today is the finish date for ${book.title}`
         paragraphs = [
           `Today is the day the club set for finishing “${book.title}”, ${member.name}. ${progress}`,
-          'Not there yet? Nothing happens automatically. Press “I finished it!” whenever you cross the line.',
         ]
       }
       return {

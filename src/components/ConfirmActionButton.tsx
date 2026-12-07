@@ -9,12 +9,15 @@ import { useState, useTransition } from 'react'
 export default function ConfirmActionButton({
   action,
   confirmMessage,
+  secondConfirmMessage,
   children,
   pendingLabel = 'Working…',
   className = 'btn btn-secondary',
 }: {
   action: () => Promise<{ error?: string } | undefined | void>
   confirmMessage?: string
+  /** A second "are you sure?" asked after the first, for things worth pausing over. */
+  secondConfirmMessage?: string
   children: React.ReactNode
   pendingLabel?: string
   className?: string
@@ -29,6 +32,7 @@ export default function ConfirmActionButton({
         disabled={isPending}
         onClick={() => {
           if (confirmMessage && !confirm(confirmMessage)) return
+          if (secondConfirmMessage && !confirm(secondConfirmMessage)) return
           startTransition(async () => {
             const result = await action()
             setError(result?.error ?? null)

@@ -367,6 +367,15 @@ export default function NowReadingCard({
             <ConfirmActionButton
               action={finishBook.bind(null, book.id)}
               confirmMessage={`Wrap up "${book.title}" and move it to History? Ratings and notes already given carry over.`}
+              secondConfirmMessage={
+                stillReading.length > 0
+                  ? `Are you sure? ${stillReading
+                      .map((m) => m.display_name)
+                      .join(', ')} ${
+                      stillReading.length === 1 ? "hasn't" : "haven't"
+                    } pressed "I finished it!" yet. This takes the book off the home page for everyone.`
+                  : `Last check: this takes "${book.title}" off the home page for everyone.`
+              }
               className="btn btn-secondary"
             >
               Wrap up book
