@@ -108,6 +108,14 @@ export default function BookHistory({ rows }: { rows: HistoryRow[] }) {
             onClick={() => setOnlyUnrated(!showUnrated)}
             className={`btn btn-sm ${showUnrated ? 'bg-sun hover:bg-amber-400' : 'btn-secondary'}`}
           >
+            {!showUnrated && (
+              <span
+                aria-hidden
+                className="mr-1.5 flex size-4 items-center justify-center rounded-full bg-red-500 text-[11px] leading-none font-extrabold text-white"
+              >
+                !
+              </span>
+            )}
             {showUnrated ? 'Show all books' : `You haven’t rated ${unratedCount}`}
           </button>
         )}
@@ -132,7 +140,7 @@ export default function BookHistory({ rows }: { rows: HistoryRow[] }) {
           {query.trim() ? `No books match “${query}”.` : 'Nothing here.'}
         </p>
       ) : (
-        <ul className="grid grid-cols-3 gap-x-3 gap-y-7 sm:grid-cols-4 sm:gap-x-5 md:grid-cols-5 lg:grid-cols-6">
+        <ul className="grid grid-cols-3 gap-x-4 gap-y-7 sm:grid-cols-4 sm:gap-x-5 md:grid-cols-5 lg:grid-cols-6">
           {visible.map((row) => {
             const { book, averageRating, breakdown, needsMyRating } = row
             return (
@@ -148,20 +156,28 @@ export default function BookHistory({ rows }: { rows: HistoryRow[] }) {
                     className="aspect-[2/3] w-full"
                   />
                   {averageRating !== null && (
-                    <span className="absolute -top-2.5 -right-2 rounded-full">
+                    <span className="absolute -top-2.5 -right-1 rounded-full sm:-right-2">
                       <ScoreBadge rating={averageRating} size="sm" breakdown={breakdown} />
                     </span>
                   )}
                   {needsMyRating && (
-                    <span
-                      title="You haven't rated this one yet"
-                      className="chip absolute -right-2 -bottom-2.5 bg-sun px-2 text-[10px] shadow-[0_2px_0_0_var(--color-ink)]"
-                    >
-                      Rate it
-                    </span>
+                    <>
+                      <span
+                        aria-hidden
+                        className="absolute -top-2.5 -left-1 flex size-6 sm:-left-2 items-center justify-center rounded-full border-2 border-ink bg-red-500 text-sm leading-none font-extrabold text-white shadow-[0_2px_0_0_var(--color-ink)]"
+                      >
+                        !
+                      </span>
+                      <span
+                        title="You haven't rated this one yet"
+                        className="chip absolute -right-1 -bottom-2.5 sm:-right-2 bg-red-500 px-2 text-[10px] text-white shadow-[0_2px_0_0_var(--color-ink)]"
+                      >
+                        Rate it
+                      </span>
+                    </>
                   )}
                   {book.picker && (
-                    <span className="absolute -bottom-2.5 -left-2">
+                    <span className="absolute -bottom-2.5 -left-1 sm:-left-2">
                       <Avatar
                         name={book.picker.display_name}
                         url={book.picker.avatar_url}
