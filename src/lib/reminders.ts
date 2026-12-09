@@ -1,7 +1,8 @@
 // Deadline reminders for the book the club is reading. Kept free of imports
 // so the timing rules can be checked on their own.
 
-export type ReminderKind = 'week_left' | 'due_today'
+// 'day_left' is a push notification only; the other two are also emails.
+export type ReminderKind = 'week_left' | 'day_left' | 'due_today'
 
 // The "one week to go" email is skipped on short reads, where it would land
 // right behind the "new book" email.
@@ -29,6 +30,7 @@ export function reminderDue(
   if (!targetFinishDate) return null
   const daysLeft = daysBetween(today, targetFinishDate)
   if (daysLeft === 0) return { kind: 'due_today', daysLeft }
+  if (daysLeft === 1) return { kind: 'day_left', daysLeft }
   const window = dateStarted ? daysBetween(dateStarted, targetFinishDate) : Infinity
   if (daysLeft >= 5 && daysLeft <= 7 && window >= MIN_WINDOW_FOR_WEEK_REMINDER) {
     return { kind: 'week_left', daysLeft }

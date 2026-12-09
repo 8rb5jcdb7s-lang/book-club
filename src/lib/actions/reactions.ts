@@ -1,6 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { after } from 'next/server'
+import { notifyReaction, notifyReply } from '@/lib/notifications'
 import { createClient } from '@/lib/supabase/server'
 import { singleEmoji, storedForms, type ReactionTarget } from '@/lib/reactions'
 
@@ -37,6 +39,11 @@ export async function setReaction(target: ReactionTarget, emoji: string, on: boo
   // Reacting twice with the same emoji is already what was asked for.
   if (error && error.code !== '23505') return { error: error.message }
 
+  if (on && !error) {
+    const reactorId = user.id
+    after(() => notifyReaction(target, reactorId, clean).catch(console.error))
+  }
+
   revalidatePath('/', 'layout')
   return undefined
 }
@@ -56,6 +63,9 @@ export async function addReply(target: ReactionTarget, body: string): Promise<Re
   const { column, id } = where(target)
   const { error } = await supabase.from('comments').insert({ user_id: user.id, [column]: id, body: text })
   if (error) return { error: error.message }
+
+  const replierId = user.id
+  after(() => notifyReply(target, replierId, text).catch(console.error))
 
   revalidatePath('/', 'layout')
   return undefined

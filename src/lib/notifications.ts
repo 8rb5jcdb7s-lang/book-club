@@ -3,6 +3,7 @@ import { emailConfigured, sendEmail } from '@/lib/email'
 import { daysBetween, formatDate, todayStr } from '@/lib/dates'
 import { readingSchedule } from '@/lib/pace'
 import { reminderDue } from '@/lib/reminders'
+import { pushConfigured, sendPush } from '@/lib/push'
 import {
   renderBookEmail,
   renderFinishLineEmail,
@@ -17,6 +18,11 @@ import {
 //      for a couple of days (checked by the daily cron, not on the spot)
 //   4. a week before the finish date, and on the day itself — only to the
 //      members who haven't pressed "I finished it!" (daily cron)
+//
+// Each of those also goes out as a push notification to members who have
+// switched notifications on in the home-screen app. Two more are push
+// only: one day left, and replies or reactions to something you wrote
+// (those start switched off).
 
 type Admin = NonNullable<ReturnType<typeof createAdminClient>>
 type Member = {
@@ -33,7 +39,7 @@ type Member = {
  * emails are printed to the server log instead, so the flow can be tested.)
  */
 function canNotify(): boolean {
-  return emailConfigured() || process.env.NODE_ENV !== 'production'
+  return emailConfigured() || pushConfigured() || process.env.NODE_ENV !== 'production'
 }
 
 function pick<T>(options: T[]): T {
@@ -266,6 +272,26 @@ export async function notifyBookStarted(bookId: string, actorId: string | null, 
     members.filter((m) => m.id !== actorId),
     () => ({ subject: `New book: ${book.title}`, text: plainText(headline, paragraphs, button), html })
   )
+
+  await sendPush(
+    admin,
+    members.filter((m) => m.id !== actorId).map((m) => m.id),
+    'book',
+    {
+      title: `New book: ${book.title}`,
+      body: [
+        book.author ? `by ${book.author}` : null,
+        picker ? `picked by ${picker.name}` : null,
+        book.target_finish_date
+          ? `finish by ${formatDate(book.target_finish_date, { withYear: false })}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      url: '/',
+      tag: `book-${bookId}`,
+    }
+  )
 }
 
 /** Email 2: someone finished the current book. Goes to everyone, finisher included. */
@@ -367,6 +393,28 @@ export async function notifyFinished(bookId: string, finisherId: string, siteUrl
       }
     }
   )
+
+  await sendPush(
+    admin,
+    members.filter((m) => m.id !== finisherId).map((m) => m.id),
+    'finished',
+    (userId) => {
+      const isReading = stillReading.some((m) => m.id === userId)
+      const tally = `${place} of ${members.length} done.`
+      return {
+        title: `${finisher.name} finished ${book.title}`,
+        body:
+          isReading && stillReading.length === 1
+            ? 'You’re the only one still reading. No pressure.'
+            : isReading
+              ? `${tally} Time to pick up the pace.`
+              : stillReading.length > 0
+                ? `${tally} Still reading: ${stillReading.map((m) => m.name).join(', ')}.`
+                : 'That’s everyone!',
+        url: '/',
+      }
+    }
+  )
 }
 
 // How long everyone else has to have been done before the straggler is
@@ -414,7 +462,7 @@ export async function notifyLastToRate(siteUrl: string): Promise<number> {
 
     const straggler = missing[0]
     // At most one nudge per person per day.
-    if (nudged.has(straggler.id) || !straggler.wantsEmail) continue
+    if (nudged.has(straggler.id)) continue
     const logId = await claim(admin, 'last_to_rate', book.id, straggler.id)
     if (!logId) continue
     nudged.add(straggler.id)
@@ -438,6 +486,12 @@ export async function notifyLastToRate(siteUrl: string): Promise<number> {
       text: plainText(subject, paragraphs, button),
       html,
     }))
+    await sendPush(admin, [straggler.id], 'reminders', {
+      title: `Everyone else has rated ${book.title}`,
+      body: 'You’re the only one who hasn’t. It takes ten seconds.',
+      url: `/books/${book.id}`,
+      tag: `rate-${book.id}`,
+    })
     sent += 1
   }
 
@@ -446,7 +500,7 @@ export async function notifyLastToRate(siteUrl: string): Promise<number> {
 
 /**
  * Email 4: deadline reminders for the current book — about a week before the
- * finish date and on the day itself. Only members who haven't pressed
+ * finish date and on the day itself (plus a push-only one the day before). Only members who haven't pressed
  * "I finished it!" get one; each is sent once per book, so moving the finish
  * date later doesn't send it again. Nothing goes out after the date. Run daily.
  */
@@ -468,11 +522,13 @@ export async function notifyDeadlines(siteUrl: string): Promise<number> {
     ])
     const finishedIds = new Set((finishes ?? []).map((f) => f.user_id as string))
     const stillReading = members.filter((m) => !finishedIds.has(m.id))
-    const recipients = stillReading.filter((m) => m.wantsEmail)
-    // Everyone's done (or muted): no reminder, and nothing claimed.
-    if (recipients.length === 0) continue
+    // Everyone's done: no reminder, and nothing claimed.
+    if (stillReading.length === 0) continue
 
-    const logId = await claim(admin, due.kind, book.id)
+    // The day-before reminder is a push notification only, and is logged
+    // under its own name so it doesn't show up among the club's emails.
+    const pushOnly = due.kind === 'day_left'
+    const logId = await claim(admin, pushOnly ? 'push_day_left' : due.kind, book.id)
     if (!logId) continue
 
     const card = finishLineData(book as BookRow, members, finishes ?? [])
@@ -484,7 +540,7 @@ export async function notifyDeadlines(siteUrl: string): Promise<number> {
         : `${doneCount} of ${members.length} ${doneCount === 1 ? 'has' : 'have'} already finished.`
     const button = { href: siteUrl, label: 'Open Book Club' }
 
-    await sendToAll(admin, logId, recipients, (member) => {
+    if (!pushOnly) await sendToAll(admin, logId, stillReading, (member) => {
       let subject: string
       let paragraphs: string[]
       if (due.kind === 'week_left') {
@@ -513,8 +569,111 @@ export async function notifyDeadlines(siteUrl: string): Promise<number> {
         html: renderFinishLineEmail({ headline: subject, paragraphs, button, ...card }),
       }
     })
+
+    const left =
+      due.kind === 'due_today'
+        ? null
+        : due.daysLeft === 7
+          ? 'One week'
+          : due.daysLeft === 1
+            ? 'One day'
+            : `${due.daysLeft} days`
+    await sendPush(
+      admin,
+      stillReading.map((m) => m.id),
+      'reminders',
+      {
+        title: left
+          ? `${left} left to finish ${book.title}`
+          : `Today is the finish date for ${book.title}`,
+        body: progress,
+        url: '/',
+        tag: `deadline-${book.id}`,
+      }
+    )
     sent += 1
   }
 
   return sent
+}
+
+/**
+ * Push only: a reply was posted under a note or quote. Goes to whoever wrote
+ * the note or quote, and to anyone else already in the thread.
+ */
+export async function notifyReply(
+  target: { noteId: string } | { quoteId: string },
+  replierId: string,
+  text: string
+) {
+  if (!pushConfigured()) return
+  const admin = createAdminClient()
+  if (!admin) return
+
+  const isNote = 'noteId' in target
+  const id = isNote ? target.noteId : target.quoteId
+  const [{ data: parent }, { data: thread }, { data: replier }] = await Promise.all([
+    admin
+      .from(isNote ? 'ratings_notes' : 'quotes')
+      .select('user_id, book_id')
+      .eq('id', id)
+      .maybeSingle(),
+    admin.from('comments').select('user_id').eq(isNote ? 'note_id' : 'quote_id', id),
+    admin.from('profiles').select('display_name').eq('id', replierId).maybeSingle(),
+  ])
+  if (!parent || !replier) return
+  const { data: book } = await admin
+    .from('books')
+    .select('title')
+    .eq('id', parent.book_id)
+    .maybeSingle()
+
+  const authorId = parent.user_id as string
+  const recipients = new Set([authorId, ...(thread ?? []).map((c) => c.user_id as string)])
+  recipients.delete(replierId)
+  const thing = isNote ? 'note' : 'quote'
+  const on = book?.title ? ` on ${book.title}` : ''
+  const body = text.length > 140 ? `${text.slice(0, 137)}…` : text
+
+  await sendPush(admin, [...recipients], 'replies', (userId) => ({
+    title:
+      userId === authorId
+        ? `${replier.display_name} replied to your ${thing}${on}`
+        : `${replier.display_name} also replied${on}`,
+    body,
+    url: `/books/${parent.book_id}`,
+  }))
+}
+
+/** Push only: someone reacted to a note or quote. Goes to whoever wrote it. */
+export async function notifyReaction(
+  target: { noteId: string } | { quoteId: string },
+  reactorId: string,
+  emoji: string
+) {
+  if (!pushConfigured()) return
+  const admin = createAdminClient()
+  if (!admin) return
+
+  const isNote = 'noteId' in target
+  const [{ data: parent }, { data: reactor }] = await Promise.all([
+    admin
+      .from(isNote ? 'ratings_notes' : 'quotes')
+      .select('user_id, book_id')
+      .eq('id', isNote ? target.noteId : target.quoteId)
+      .maybeSingle(),
+    admin.from('profiles').select('display_name').eq('id', reactorId).maybeSingle(),
+  ])
+  if (!parent || !reactor || parent.user_id === reactorId) return
+  const { data: book } = await admin
+    .from('books')
+    .select('title')
+    .eq('id', parent.book_id)
+    .maybeSingle()
+
+  await sendPush(admin, [parent.user_id as string], 'replies', {
+    title: `${reactor.display_name} reacted ${emoji} to your ${isNote ? 'note' : 'quote'}`,
+    body: book?.title ? `On ${book.title}` : '',
+    url: `/books/${parent.book_id}`,
+  })
 }

@@ -6,6 +6,9 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { logout } from '@/app/logout/actions'
 import { CLUB_TIME_ZONE } from '@/lib/dates'
 import AvatarUploader from '@/components/AvatarUploader'
+import PushSettings from '@/components/PushSettings'
+import { pushPublicKey } from '@/lib/push'
+import { mutedKinds } from '@/lib/pushKinds'
 import ScoreBadge from '@/components/ScoreBadge'
 import {
   BioForm,
@@ -25,7 +28,12 @@ const EMAIL_KINDS: Record<string, string> = {
   due_today: 'Finish date',
 }
 
-export default async function ProfilePage() {
+export default async function ProfilePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>
+}) {
+  const tab = (await searchParams).tab === 'settings' ? 'settings' : 'profile'
   const supabase = await createClient()
   const {
     data: { user },
@@ -55,6 +63,8 @@ export default async function ProfilePage() {
     const { data } = await admin
       .from('email_log')
       .select('*, book:books(title)')
+      // Push-only reminders share the log but aren't emails.
+      .not('kind', 'like', 'push_%')
       .order('sent_at', { ascending: false })
       .limit(5)
     recentEmails = (data as unknown as EmailLogRow[] | null) ?? []
@@ -76,8 +86,7 @@ export default async function ProfilePage() {
     .filter((r) => r.rating !== null)
     .sort(
       (a, b) =>
-        (b.rating as number) - (a.rating as number) ||
-        a.book!.title.localeCompare(b.book!.title)
+        (b.rating as number) - (a.rating as number) || a.book!.title.localeCompare(b.book!.title)
     )
   const unfinished = myRatings.filter((r) => r.rating === null && r.did_not_finish)
 
@@ -95,134 +104,180 @@ export default async function ProfilePage() {
         </Link>
       </div>
 
-      <section className="card space-y-6 p-5 sm:p-6">
-        <AvatarUploader userId={user.id} name={displayName} url={profile?.avatar_url ?? null} />
-        <hr className="border-stone-100" />
-        <DisplayNameForm displayName={displayName} />
-        <hr className="border-stone-100" />
-        <BioForm bio={profile?.bio ?? ''} />
-      </section>
+      <nav aria-label="Profile sections" className="flex gap-2">
+        {(
+          [
+            ['profile', 'Profile', '/profile'],
+            ['settings', 'Settings', '/profile?tab=settings'],
+          ] as const
+        ).map(([key, label, href]) => (
+          <Link
+            key={key}
+            href={href}
+            aria-current={tab === key ? 'page' : undefined}
+            className={`btn btn-sm ${tab === key ? 'bg-sun hover:bg-amber-400' : 'btn-secondary'}`}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
 
-      <section className="card p-5 sm:p-6">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="section-title">Your ratings</h2>
-          {ranked.length > 0 && (
-            <p className="text-sm text-stone-500">
-              {ranked.length} rated · average{' '}
-              {(ranked.reduce((sum, r) => sum + (r.rating as number), 0) / ranked.length).toFixed(1)}
-            </p>
-          )}
-        </div>
-        {ranked.length === 0 && unfinished.length === 0 ? (
-          <p className="mt-3 text-sm text-stone-500">
-            You haven&apos;t rated anything yet. Open a book from History to give it a score.
-          </p>
-        ) : (
-          <ol className="mt-4 space-y-2">
-            {ranked.map((r, i) => (
-              <li key={r.id}>
-                <Link
-                  href={`/books/${r.book!.id}`}
-                  className="group flex items-center gap-3 rounded-2xl border-2 border-ink bg-white px-3 py-2 shadow-[0_3px_0_0_var(--color-ink)] transition-transform hover:-translate-y-0.5"
-                >
-                  <span className="w-6 shrink-0 text-center font-serif text-lg font-semibold text-stone-400 tabular-nums">
-                    {i + 1}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-serif font-semibold text-ink group-hover:underline">
-                      {r.book!.title}
-                    </span>
-                    {r.book!.author && (
-                      <span className="block truncate text-xs text-stone-500">{r.book!.author}</span>
-                    )}
-                  </span>
-                  <ScoreBadge rating={r.rating as number} size="sm" decimals={0} />
-                </Link>
-              </li>
-            ))}
-            {unfinished.map((r) => (
-              <li key={r.id}>
-                <Link
-                  href={`/books/${r.book!.id}`}
-                  className="group flex items-center gap-3 rounded-2xl border-2 border-dashed border-stone-300 bg-white px-3 py-2"
-                >
-                  <span className="w-6 shrink-0 text-center text-stone-300">–</span>
-                  <span className="min-w-0 flex-1 truncate font-serif font-semibold text-stone-600 group-hover:underline">
-                    {r.book!.title}
-                  </span>
-                  <span className="chip bg-stone-200">Did not finish</span>
-                </Link>
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
+      {tab === 'profile' && (
+        <>
+          <section className="card space-y-6 p-5 sm:p-6">
+            <AvatarUploader userId={user.id} name={displayName} url={profile?.avatar_url ?? null} />
+            <hr className="border-stone-100" />
+            <DisplayNameForm displayName={displayName} />
+            <hr className="border-stone-100" />
+            <BioForm bio={profile?.bio ?? ''} />
+          </section>
 
-      <section className="card space-y-3 p-5 sm:p-6">
-        <h2 className="section-title">Emails</h2>
-        <EmailToggle enabled={profile?.email_notifications !== false} />
-        <TestEmailButton />
-        {recentEmails.length > 0 && (
-          <div className="panel px-4 py-3">
-            <p className="eyebrow">Recent club emails</p>
-            <ul className="mt-2 space-y-2 text-sm">
-              {recentEmails.map((email) => {
-                const failed = email.failed_count ?? 0
-                const sent = email.sent_count
-                return (
-                  <li key={email.id} className="flex flex-wrap items-baseline justify-between gap-x-3">
-                    <span className="min-w-0">
-                      <span className="font-bold text-ink">
-                        {EMAIL_KINDS[email.kind] ?? email.kind}
+          <section className="card p-5 sm:p-6">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="section-title">Your ratings</h2>
+              {ranked.length > 0 && (
+                <p className="text-sm text-stone-500">
+                  {ranked.length} rated · average{' '}
+                  {(
+                    ranked.reduce((sum, r) => sum + (r.rating as number), 0) / ranked.length
+                  ).toFixed(1)}
+                </p>
+              )}
+            </div>
+            {ranked.length === 0 && unfinished.length === 0 ? (
+              <p className="mt-3 text-sm text-stone-500">
+                You haven&apos;t rated anything yet. Open a book from History to give it a score.
+              </p>
+            ) : (
+              <ol className="mt-4 space-y-2">
+                {ranked.map((r, i) => (
+                  <li key={r.id}>
+                    <Link
+                      href={`/books/${r.book!.id}`}
+                      className="group flex items-center gap-3 rounded-2xl border-2 border-ink bg-white px-3 py-2 shadow-[0_3px_0_0_var(--color-ink)] transition-transform hover:-translate-y-0.5"
+                    >
+                      <span className="w-6 shrink-0 text-center font-serif text-lg font-semibold text-stone-400 tabular-nums">
+                        {i + 1}
                       </span>
-                      {email.book?.title && (
-                        <span className="text-stone-600"> · {email.book.title}</span>
-                      )}
-                      <span className="text-stone-400">
-                        {' '}
-                        ·{' '}
-                        {new Date(email.sent_at).toLocaleString('en-US', {
-                          timeZone: CLUB_TIME_ZONE,
-                          month: 'short',
-                          day: 'numeric',
-                          hour: 'numeric',
-                          minute: '2-digit',
-                        })}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-serif font-semibold text-ink group-hover:underline">
+                          {r.book!.title}
+                        </span>
+                        {r.book!.author && (
+                          <span className="block truncate text-xs text-stone-500">
+                            {r.book!.author}
+                          </span>
+                        )}
                       </span>
-                    </span>
-                    {failed > 0 ? (
-                      <span className="font-bold text-red-600">
-                        {failed} failed{sent ? `, ${sent} sent` : ''}
-                        {email.error ? ` — ${email.error}` : ''}
-                      </span>
-                    ) : sent != null ? (
-                      <span className="font-bold text-emerald-700">Sent to {sent}</span>
-                    ) : (
-                      <span className="text-stone-400">Sent</span>
-                    )}
+                      <ScoreBadge rating={r.rating as number} size="sm" decimals={0} />
+                    </Link>
                   </li>
-                )
-              })}
-            </ul>
-          </div>
-        )}
-      </section>
+                ))}
+                {unfinished.map((r) => (
+                  <li key={r.id}>
+                    <Link
+                      href={`/books/${r.book!.id}`}
+                      className="group flex items-center gap-3 rounded-2xl border-2 border-dashed border-stone-300 bg-white px-3 py-2"
+                    >
+                      <span className="w-6 shrink-0 text-center text-stone-300">–</span>
+                      <span className="min-w-0 flex-1 truncate font-serif font-semibold text-stone-600 group-hover:underline">
+                        {r.book!.title}
+                      </span>
+                      <span className="chip bg-stone-200">Did not finish</span>
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        </>
+      )}
 
-      <section className="card space-y-3 p-5 sm:p-6">
-        <div>
-          <h2 className="section-title">Password</h2>
-          <p className="text-sm text-stone-500">
-            Set or change your password. You can always sign in with an emailed link instead.
-          </p>
-        </div>
-        <PasswordForm />
-      </section>
+      {tab === 'settings' && (
+        <>
+          <section className="card space-y-3 p-5 sm:p-6">
+            <div>
+              <h2 className="section-title">Notifications</h2>
+              <p className="text-sm text-stone-500">
+                Club updates on your lock screen, from the Book Club app on your Home Screen.
+              </p>
+            </div>
+            <PushSettings
+              publicKey={pushPublicKey()}
+              muted={mutedKinds(profile?.push_muted)}
+            />
+          </section>
 
-      <form action={logout}>
-        <button type="submit" className="btn btn-secondary">
-          Sign out
-        </button>
-      </form>
+          <section className="card space-y-3 p-5 sm:p-6">
+            <h2 className="section-title">Emails</h2>
+            <EmailToggle enabled={profile?.email_notifications !== false} />
+            <TestEmailButton />
+            {recentEmails.length > 0 && (
+              <div className="panel px-4 py-3">
+                <p className="eyebrow">Recent club emails</p>
+                <ul className="mt-2 space-y-2 text-sm">
+                  {recentEmails.map((email) => {
+                    const failed = email.failed_count ?? 0
+                    const sent = email.sent_count
+                    return (
+                      <li
+                        key={email.id}
+                        className="flex flex-wrap items-baseline justify-between gap-x-3"
+                      >
+                        <span className="min-w-0">
+                          <span className="font-bold text-ink">
+                            {EMAIL_KINDS[email.kind] ?? email.kind}
+                          </span>
+                          {email.book?.title && (
+                            <span className="text-stone-600"> · {email.book.title}</span>
+                          )}
+                          <span className="text-stone-400">
+                            {' '}
+                            ·{' '}
+                            {new Date(email.sent_at).toLocaleString('en-US', {
+                              timeZone: CLUB_TIME_ZONE,
+                              month: 'short',
+                              day: 'numeric',
+                              hour: 'numeric',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        </span>
+                        {failed > 0 ? (
+                          <span className="font-bold text-red-600">
+                            {failed} failed{sent ? `, ${sent} sent` : ''}
+                            {email.error ? ` — ${email.error}` : ''}
+                          </span>
+                        ) : sent != null ? (
+                          <span className="font-bold text-emerald-700">Sent to {sent}</span>
+                        ) : (
+                          <span className="text-stone-400">Sent</span>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )}
+          </section>
+
+          <section className="card space-y-3 p-5 sm:p-6">
+            <div>
+              <h2 className="section-title">Password</h2>
+              <p className="text-sm text-stone-500">
+                Set or change your password. You can always sign in with an emailed link instead.
+              </p>
+            </div>
+            <PasswordForm />
+          </section>
+
+          <form action={logout}>
+            <button type="submit" className="btn btn-secondary">
+              Sign out
+            </button>
+          </form>
+        </>
+      )}
     </div>
   )
 }

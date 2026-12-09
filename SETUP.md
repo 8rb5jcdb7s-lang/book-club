@@ -109,3 +109,18 @@ normal password):
 Until all of that is done, no emails are sent and nothing else is affected. When
 running locally without the Gmail variables, emails are printed to the terminal
 instead of being sent.
+
+## 11. Push notifications (home-screen app)
+
+Members who have added Book Club to their iPhone Home Screen can get club
+updates as notifications. One-time setup:
+
+1. Run `supabase/migrations/add_push_notifications.sql` in the Supabase SQL Editor.
+2. Make a pair of push keys: `npx web-push generate-vapid-keys`
+3. In Vercel (Project > Settings > Environment Variables) add `VAPID_PUBLIC_KEY`
+   and `VAPID_PRIVATE_KEY` with the two values, then redeploy.
+4. Each member opens the app from their Home Screen, goes to their profile and
+   taps "Turn on notifications".
+
+Until the keys are set the profile page says notifications aren't switched on
+yet, and nothing is sent.
