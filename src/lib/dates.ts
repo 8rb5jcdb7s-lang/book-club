@@ -52,3 +52,17 @@ export function yearOf(dateStr: string): number {
 export function addDays(dateStr: string, days: number): string {
   return new Date(toUtcMs(dateStr) + days * MS_PER_DAY).toISOString().slice(0, 10)
 }
+
+/**
+ * A timestamp that falls on the given calendar date in the club's time zone
+ * (for recording "this happened on that day" after the fact).
+ */
+export function timestampOn(dateStr: string): string {
+  // Start from midday UTC and step a day either way if the club's zone puts
+  // that instant on a neighbouring date.
+  let at = toUtcMs(dateStr) + MS_PER_DAY / 2
+  for (let i = 0; i < 2 && todayStr(new Date(at)) !== dateStr; i++) {
+    at += todayStr(new Date(at)) < dateStr ? MS_PER_DAY / 2 : -MS_PER_DAY / 2
+  }
+  return new Date(at).toISOString()
+}

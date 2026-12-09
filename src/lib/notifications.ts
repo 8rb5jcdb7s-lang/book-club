@@ -278,7 +278,8 @@ export async function notifyFinished(bookId: string, finisherId: string, siteUrl
     admin.from('books').select('*').eq('id', bookId).maybeSingle(),
     admin.from('book_finishes').select('user_id, finished_at').eq('book_id', bookId),
   ])
-  if (!book) return
+  // Only the book the club is reading right now is worth an email.
+  if (!book || book.status !== 'reading') return
   // Un-clicking and re-clicking the button must not email everyone again.
   const logId = await claim(admin, 'finished', bookId, finisherId)
   if (!logId) return

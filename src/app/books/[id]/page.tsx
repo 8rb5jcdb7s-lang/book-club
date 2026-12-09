@@ -2,12 +2,13 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
-import { formatDate } from '@/lib/dates'
+import { formatDate, todayStr } from '@/lib/dates'
 import { daysTaken, daysToFinish, historicalPace } from '@/lib/pace'
 import { amazonUrl, goodreadsUrl } from '@/lib/bookLinks'
 import { pickQueue } from '@/lib/picks'
 import Avatar from '@/components/Avatar'
 import BookCover from '@/components/BookCover'
+import FinishLogger from '@/components/FinishLogger'
 import NotesList from '@/components/NotesList'
 import PickerSelect from '@/components/PickerSelect'
 import QuoteList from '@/components/QuoteList'
@@ -265,6 +266,17 @@ export default async function BookDetailPage({
               Finished early? Rate it and write your thoughts while it&apos;s fresh. Everything
               stays with the book when it moves to History, and you can change it any time.
             </p>
+          )}
+          {book.status === 'finished' && user && (
+            <FinishLogger
+              bookId={book.id}
+              finishedOn={(() => {
+                const mine = (finishes ?? []).find((f) => f.user_id === user.id)
+                return mine ? todayStr(new Date(mine.finished_at)) : null
+              })()}
+              today={todayStr()}
+              earliest={book.date_started}
+            />
           )}
           <RatingInput
             bookId={book.id}
