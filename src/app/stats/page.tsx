@@ -101,6 +101,7 @@ function Leaderboard({
               <Avatar
                 name={row.profile.display_name}
                 url={row.profile.avatar_url}
+                profileId={row.profile.id}
                 size={8}
                 showTooltip={false}
               />
@@ -133,8 +134,8 @@ function TasteRow({ label, pair, tone }: { label: string; pair: TastePair; tone:
       <p className="eyebrow">{label}</p>
       <div className="mt-2 flex items-center gap-3">
         <div className="flex -space-x-2">
-          <Avatar name={pair.a.display_name} url={pair.a.avatar_url} size={10} showTooltip={false} />
-          <Avatar name={pair.b.display_name} url={pair.b.avatar_url} size={10} showTooltip={false} />
+          <Avatar name={pair.a.display_name} url={pair.a.avatar_url} size={10} showTooltip={false} profileId={pair.a.id} />
+          <Avatar name={pair.b.display_name} url={pair.b.avatar_url} size={10} showTooltip={false} profileId={pair.b.id} />
         </div>
         <div className="min-w-0">
           <p className="font-serif text-lg leading-tight font-semibold text-stone-900">
@@ -579,13 +580,17 @@ export default async function StatsPage({
                       <Avatar
                         name={m.profile.display_name}
                         url={m.profile.avatar_url}
+                        profileId={m.profile.id}
                         size={11}
                         showTooltip={false}
                       />
                       <div className="min-w-0">
-                        <p className="truncate font-serif text-lg font-semibold text-stone-900">
+                        <Link
+                          href={`/members/${m.profile.id}`}
+                          className="block truncate font-serif text-lg font-semibold text-stone-900 hover:underline"
+                        >
                           {m.profile.display_name}
-                        </p>
+                        </Link>
                         <div className="text-xs text-stone-500">
                           <CoverPopover
                             as="span"
@@ -676,6 +681,7 @@ export default async function StatsPage({
                             <Avatar
                               name={r.profile.display_name}
                               url={r.profile.avatar_url}
+                              profileId={r.profile.id}
                               size={7}
                               showTooltip={false}
                             />

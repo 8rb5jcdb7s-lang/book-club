@@ -40,7 +40,7 @@ export default async function Nav() {
 
         <div className="flex items-center gap-2 sm:ml-auto">
           <Link
-            href="/profile"
+            href={`/members/${user.id}`}
             className="flex items-center gap-2 rounded-full py-1 pr-3 pl-1 text-sm font-bold text-stone-700 transition-colors hover:bg-stone-200/70"
             title="Your profile"
           >

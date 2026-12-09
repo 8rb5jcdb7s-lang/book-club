@@ -197,6 +197,7 @@ export default function NowReadingCard({
                       <Avatar
                         name={flag.finisher.profile.display_name}
                         url={flag.finisher.profile.avatar_url}
+                        profileId={flag.finisher.user_id}
                         size={6}
                         tooltip={flag.label}
                       />
@@ -313,6 +314,7 @@ export default function NowReadingCard({
                     <Avatar
                       name={f.profile.display_name}
                       url={f.profile.avatar_url}
+                      profileId={f.user_id}
                       size={6}
                       showTooltip={false}
                     />
@@ -336,7 +338,13 @@ export default function NowReadingCard({
             <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-stone-500">
               <span className="flex -space-x-1.5">
                 {stillReading.map((m) => (
-                  <Avatar key={m.id} name={m.display_name} url={m.avatar_url} size={6} />
+                  <Avatar
+                    key={m.id}
+                    name={m.display_name}
+                    url={m.avatar_url}
+                    size={6}
+                    profileId={m.id}
+                  />
                 ))}
               </span>
               {stillReading.length === 1

@@ -35,6 +35,38 @@ export async function updateDisplayName(
   return { saved: true }
 }
 
+export async function updateBio(
+  _prevState: ProfileFormState,
+  formData: FormData
+): Promise<ProfileFormState> {
+  const supabase = await createClient()
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return { error: 'Not signed in.' }
+
+  const bio = String(formData.get('bio') ?? '').replace(/\s+/g, ' ').trim()
+  if (bio.length > 160) return { error: 'Keep it under 160 characters.' }
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({ bio: bio || null })
+    .eq('id', user.id)
+
+  // The bio column is added by a migration.
+  if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+    return {
+      error:
+        'Bios need a one-time database update: run supabase/migrations/add_profile_bio.sql in the Supabase SQL editor.',
+    }
+  }
+  if (error) return { error: error.message }
+
+  revalidatePath('/', 'layout')
+  return { saved: true }
+}
+
 /** Called after the browser has uploaded the image to the avatars bucket. */
 export async function setAvatarUrl(url: string | null): Promise<ProfileFormState> {
   const supabase = await createClient()

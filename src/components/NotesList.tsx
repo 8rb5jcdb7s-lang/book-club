@@ -27,7 +27,13 @@ export default function NotesList({
         return (
           <li key={rn.id} className="card p-4">
             <div className="flex items-center gap-3">
-              <Avatar name={name} url={rn.profile?.avatar_url} size={8} showTooltip={false} />
+              <Avatar
+                name={name}
+                url={rn.profile?.avatar_url}
+                size={8}
+                showTooltip={false}
+                profileId={rn.user_id}
+              />
               <span className="flex-1 font-medium text-stone-900">{name}</span>
               {rn.did_not_finish ? (
                 <span className="chip bg-stone-200">

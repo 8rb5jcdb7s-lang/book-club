@@ -49,6 +49,7 @@ export default function PickTrackerCard({
             <Avatar
               name={upNext.profile.display_name}
               url={upNext.profile.avatar_url}
+              profileId={upNext.profile.id}
               size={11}
               showTooltip={false}
             />
@@ -86,6 +87,7 @@ export default function PickTrackerCard({
                 <Avatar
                   name={status.profile.display_name}
                   url={status.profile.avatar_url}
+                  profileId={status.profile.id}
                   size={8}
                   showTooltip={false}
                 />

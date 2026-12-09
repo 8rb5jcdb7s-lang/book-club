@@ -195,6 +195,7 @@ export default async function BookDetailPage({
                       <Avatar
                         name={member.display_name}
                         url={member.avatar_url}
+                        profileId={member.id}
                         size={7}
                         showTooltip={false}
                       />

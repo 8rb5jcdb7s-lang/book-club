@@ -8,6 +8,7 @@ import { CLUB_TIME_ZONE } from '@/lib/dates'
 import AvatarUploader from '@/components/AvatarUploader'
 import ScoreBadge from '@/components/ScoreBadge'
 import {
+  BioForm,
   DisplayNameForm,
   EmailToggle,
   PasswordForm,
@@ -84,15 +85,22 @@ export default async function ProfilePage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="page-title">Your profile</h1>
-        <p className="mt-1 text-sm text-stone-500">Signed in as {user.email}</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="page-title">Your profile</h1>
+          <p className="mt-1 text-sm text-stone-500">Signed in as {user.email}</p>
+        </div>
+        <Link href={`/members/${user.id}`} className="btn btn-secondary">
+          See your profile page
+        </Link>
       </div>
 
       <section className="card space-y-6 p-5 sm:p-6">
         <AvatarUploader userId={user.id} name={displayName} url={profile?.avatar_url ?? null} />
         <hr className="border-stone-100" />
         <DisplayNameForm displayName={displayName} />
+        <hr className="border-stone-100" />
+        <BioForm bio={profile?.bio ?? ''} />
       </section>
 
       <section className="card p-5 sm:p-6">

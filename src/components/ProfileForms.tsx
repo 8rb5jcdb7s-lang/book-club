@@ -4,6 +4,7 @@ import { useActionState, useState, useTransition } from 'react'
 import {
   changePassword,
   sendTestEmail,
+  updateBio,
   setEmailNotifications,
   updateDisplayName,
   type ProfileFormState,
@@ -42,6 +43,42 @@ export function DisplayNameForm({ displayName }: { displayName: string }) {
       <div className="flex items-center gap-3">
         <button type="submit" disabled={pending} className="btn btn-primary">
           {pending ? 'Saving…' : 'Save name'}
+        </button>
+        <Status state={state} savedText="Saved ✓" />
+      </div>
+    </form>
+  )
+}
+
+export function BioForm({ bio }: { bio: string }) {
+  const [state, formAction, pending] = useActionState<ProfileFormState, FormData>(
+    updateBio,
+    undefined
+  )
+  const [length, setLength] = useState(bio.length)
+
+  return (
+    <form action={formAction} className="space-y-3">
+      <div>
+        <label htmlFor="bio" className="label">
+          Bio
+        </label>
+        <textarea
+          id="bio"
+          name="bio"
+          defaultValue={bio}
+          key={bio}
+          maxLength={160}
+          rows={2}
+          onChange={(e) => setLength(e.target.value.length)}
+          placeholder="A sentence about you as a reader. Reads the last page first, etc."
+          className="input resize-none"
+        />
+        <p className="hint">Shown on your profile page. {160 - length} characters left.</p>
+      </div>
+      <div className="flex items-center gap-3">
+        <button type="submit" disabled={pending} className="btn btn-primary">
+          {pending ? 'Saving…' : 'Save bio'}
         </button>
         <Status state={state} savedText="Saved ✓" />
       </div>

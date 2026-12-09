@@ -61,6 +61,7 @@ haven't yet:
 - `add_email_notifications.sql` — email on/off switch per member, and the log that stops repeat emails
 - `add_email_log_outcome.sql` — records how many of each email were sent or failed (shown on the profile page)
 - `add_book_votes.sql` — thumbs-up votes on the Want to Read list
+- `add_profile_bio.sql` — the one-line bio on each member's profile page
 
 ## 8. Keeping Supabase awake
 

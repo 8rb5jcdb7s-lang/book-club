@@ -1,3 +1,5 @@
+import Link from 'next/link'
+
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
   if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
@@ -27,6 +29,7 @@ export default function Avatar({
   tooltip,
   showTooltip = true,
   sticker = false,
+  profileId,
 }: {
   name: string
   url?: string | null
@@ -36,13 +39,15 @@ export default function Avatar({
   showTooltip?: boolean
   /** Adds a white edge inside the outline so it stands out on top of a picture. */
   sticker?: boolean
+  /** Makes the picture a link to that member's profile page. */
+  profileId?: string | null
 }) {
   const dimension = size * 4
   const outline = sticker ? 'border-2 border-white ring-2 ring-ink' : 'ring-2 ring-ink'
   const style = { width: dimension, height: dimension, fontSize: Math.max(9, dimension * 0.38) }
 
-  return (
-    <span className="group/avatar relative inline-flex shrink-0 hover:z-10">
+  const picture = (
+    <>
       {url ? (
         <span
           className={`inline-flex overflow-hidden rounded-full bg-stone-100 ${outline}`}
@@ -72,6 +77,20 @@ export default function Avatar({
           {tooltip ?? name}
         </span>
       )}
-    </span>
+    </>
   )
+  const wrapperClass = 'group/avatar relative inline-flex shrink-0 hover:z-10'
+
+  if (profileId) {
+    return (
+      <Link
+        href={`/members/${profileId}`}
+        aria-label={`${name}’s profile`}
+        className={`${wrapperClass} rounded-full transition-transform hover:scale-110`}
+      >
+        {picture}
+      </Link>
+    )
+  }
+  return <span className={wrapperClass}>{picture}</span>
 }

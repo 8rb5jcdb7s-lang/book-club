@@ -114,6 +114,7 @@ export default async function WantToReadPage() {
                     <Avatar
                       name={book.picker.display_name}
                       url={book.picker.avatar_url}
+                      profileId={book.picked_by}
                       size={5}
                       showTooltip={false}
                     />

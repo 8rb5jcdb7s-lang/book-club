@@ -4,6 +4,8 @@ export type Profile = {
   id: string
   display_name: string
   avatar_url: string | null
+  /** Present once supabase/migrations/add_profile_bio.sql has been run. */
+  bio?: string | null
   created_at: string
 }
 
