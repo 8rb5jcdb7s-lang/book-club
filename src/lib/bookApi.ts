@@ -119,7 +119,6 @@ export type BookMatch = {
   /** Small cover for the results list. */
   thumbUrl: string | null
   coverId: number | null
-  subjects: string[]
 }
 
 type SearchDoc = OpenLibraryDoc & {
@@ -132,6 +131,25 @@ type SearchDoc = OpenLibraryDoc & {
 // Study guides and summaries of famous books crowd out the books themselves.
 const NOT_THE_BOOK =
   /\b(summary|study guide|analysis of|sparknotes|cliffsnotes|workbook|conversation starters|book review)\b/i
+
+// Box sets, bundles and multi-book editions: the club reads one book at a
+// time. Deliberately narrow, so real single books survive ("The New York
+// Trilogy", "Collected Stories").
+const NOT_ONE_BOOK = new RegExp(
+  [
+    'box(ed)?[- ]?set',
+    'omnibus',
+    'bundle',
+    '\\d+[- ]books?\\b(?! of)', // "3-Book", "7 books"
+    'books? (\\d+|one|i)\\s*(-|–|—|to|&|and|,)\\s*(\\d+|three|iii)', // "Books 1-3"
+    'vol(ume)?s?\\.? \\d+\\s*(-|–|—|to|&|and)\\s*\\d+',
+    'complete (series|collection|saga|trilogy|novels|chronicles)',
+    '(series|saga|trilogy|novels|chronicles|books) (collection|set)\\b',
+    'collection set',
+    '\\d+ (novels|volumes|books) in (one|1)',
+  ].join('|'),
+  'i'
+)
 
 function words(text: string): string[] {
   return text
@@ -151,62 +169,27 @@ function titleKey(text: string): string {
   return words(text.replace(/\s*[:(\[—–].*$/, '')).join(' ').replace(/^(the|a|an) /, '')
 }
 
-/**
- * Books matching what someone typed, best guess first, for them to choose
- * from. Open Library's own ranking happily puts a book that merely mentions
- * the word above one that is called it (searching "Rejection" used to return
- * a self-help book first), so results are re-ranked by how well the *title*
- * matches.
- */
-export async function searchBooks(query: string, signal?: AbortSignal): Promise<BookMatch[]> {
+const LEAN_FIELDS =
+  'key,title,author_name,first_publish_year,number_of_pages_median,cover_i,readinglog_count'
+
+/** Scores and orders search results by how well each title fits what was typed. */
+function rankMatches(query: string, docs: SearchDoc[]): BookMatch[] {
   const wanted = words(query)
-  if (wanted.length === 0) return []
-
-  // Two searches at once: the general one (finds books by any wording, and
-  // by author), and a title-only one ordered by how many readers have shelved
-  // the book, which is what surfaces the famous book among namesakes.
-  const fields =
-    'key,title,author_name,first_publish_year,number_of_pages_median,subject,cover_i,edition_count,readinglog_count,editions,editions.title'
-  const encoded = encodeURIComponent(query.trim())
-  const fetchDocs = async (params: string): Promise<SearchDoc[]> => {
-    const res = await fetch(
-      `https://openlibrary.org/search.json?${params}&lang=en&fields=${fields}`,
-      { signal }
-    )
-    if (!res.ok) throw new Error('Search failed')
-    const data: { docs?: SearchDoc[] } = await res.json()
-    return data.docs ?? []
-  }
-  const [general, popular] = await Promise.all([
-    fetchDocs(`q=${encoded}&limit=20`),
-    // Only a bonus: if it fails, the general results still stand.
-    fetchDocs(`title=${encoded}&sort=readinglog&limit=8`).catch((error) => {
-      if (signal?.aborted) throw error
-      return []
-    }),
-  ])
-  // Where both searches found a book, keep the title-search copy: its
-  // edition title is the one that matched the title typed.
-  const docs = [
-    ...general.map((g) => popular.find((p) => p.key === g.key) ?? g),
-    ...popular.filter((p) => !general.some((g) => g.key === p.key)),
-  ]
-
-  const seen = new Set<string>()
   const ranked: { match: BookMatch; score: number; order: number }[] = []
   docs.forEach((doc, order) => {
-    // With lang=en the search hands back the English edition's title for
-    // works first published in another language.
-    // (An edition can be a study guide of the book; then use the work's title.)
+    // The title search hands back the English edition's title for works
+    // first published in another language. (An edition can also be a study
+    // guide of the book; then use the work's own title.)
     const editionTitle = doc.editions?.docs?.[0]?.title
-    const title = editionTitle && !NOT_THE_BOOK.test(editionTitle) ? editionTitle : doc.title
-    if (!doc.key || !title || NOT_THE_BOOK.test(title)) return
-    const author = doc.author_name?.[0] ?? null
+    const title =
+      editionTitle && !NOT_THE_BOOK.test(editionTitle) && !NOT_ONE_BOOK.test(editionTitle)
+        ? editionTitle
+        : doc.title
+    if (!doc.key || !title || NOT_THE_BOOK.test(title) || NOT_ONE_BOOK.test(title)) return
+    // Prefer a name in Latin letters when the catalogue lists several.
+    const author =
+      doc.author_name?.find((n) => /[a-z]/i.test(n)) ?? doc.author_name?.[0] ?? null
     if (author && /sparknotes|cliffsnotes|summary/i.test(author)) return
-
-    const identity = `${words(title).join(' ')}|${words(author ?? '').join(' ')}`
-    if (seen.has(identity)) return
-    seen.add(identity)
 
     const titleWords = words(title)
     const authorWords = words(author ?? '')
@@ -236,22 +219,127 @@ export async function searchBooks(query: string, signal?: AbortSignal): Promise<
         pageCount: doc.number_of_pages_median ?? null,
         thumbUrl: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg` : null,
         coverId: doc.cover_i ?? null,
-        subjects: (doc.subject ?? []).slice(0, 60),
       },
     })
   })
 
-  return ranked
-    .sort((a, b) => b.score - a.score || a.order - b.order)
+  ranked.sort((a, b) => b.score - a.score || a.order - b.order)
+
+  // Best first, drop repeats: the same title by the same author (catalogues
+  // list a book several times), or with no author when a credited copy exists.
+  const kept: BookMatch[] = []
+  const seenTitles = new Set<string>()
+  const seenBooks = new Set<string>()
+  for (const { match } of ranked) {
+    const key = titleKey(match.title)
+    const surname = words(match.author ?? '').pop() ?? ''
+    if (seenBooks.has(`${key}|${surname}`) || (!surname && seenTitles.has(key))) continue
+    seenBooks.add(`${key}|${surname}`)
+    seenTitles.add(key)
+    kept.push(match)
+  }
+
+  // "Hunger Games Trilogy" next to "The Hunger Games" is the box set of it.
+  // (On its own, "The New York Trilogy" is just a book, and stays.)
+  const titles = new Set(kept.map((m) => titleKey(m.title)))
+  return kept
+    .filter((m) => {
+      const base = titleKey(m.title).replace(/ (trilogy|series|saga|collection|chronicles|quartet)$/, '')
+      return base === titleKey(m.title) || !titles.has(base)
+    })
     .slice(0, 6)
-    .map((r) => r.match)
+}
+
+// Searches already answered this visit, so backspacing or retyping is instant.
+const searchCache = new Map<string, BookMatch[]>()
+
+/**
+ * Books matching what someone typed, best guess first, for them to choose
+ * from. Open Library's own ranking happily puts a book that merely mentions
+ * the word above one that is called it (searching "Rejection" used to return
+ * a self-help book first), so results are re-ranked by how well the *title*
+ * matches.
+ *
+ * Two searches run at once. The title-only one, ordered by how many readers
+ * have shelved each book, is quick and surfaces the famous book among
+ * namesakes; its results are passed to `onEarly` as soon as they arrive. The
+ * general one finds books by any wording (and by author) but can take a few
+ * seconds on common words; the final answer combines both.
+ */
+export async function searchBooks(
+  query: string,
+  signal?: AbortSignal,
+  onEarly?: (matches: BookMatch[]) => void
+): Promise<BookMatch[]> {
+  const cacheKey = words(query).join(' ')
+  if (!cacheKey) return []
+  const cached = searchCache.get(cacheKey)
+  if (cached) return cached
+
+  const encoded = encodeURIComponent(query.trim())
+  const fetchDocs = async (params: string): Promise<SearchDoc[]> => {
+    const res = await fetch(`https://openlibrary.org/search.json?${params}`, { signal })
+    if (!res.ok) throw new Error('Search failed')
+    const data: { docs?: SearchDoc[] } = await res.json()
+    return data.docs ?? []
+  }
+
+  let generalDone = false
+  const popularSearch = fetchDocs(
+    `title=${encoded}&sort=readinglog&limit=12&lang=en&fields=${LEAN_FIELDS},editions,editions.title`
+  ).then(
+    (docs) => {
+      if (!generalDone && !signal?.aborted && docs.length > 0) onEarly?.(rankMatches(query, docs))
+      return docs
+    },
+    (error) => {
+      if (signal?.aborted) throw error
+      return null
+    }
+  )
+  const generalSearch = fetchDocs(
+    `q=${encoded}&limit=15&lang=en&fields=${LEAN_FIELDS},editions,editions.title`
+  ).then(
+    (docs) => {
+      generalDone = true
+      return docs
+    },
+    (error) => {
+      if (signal?.aborted) throw error
+      return null
+    }
+  )
+  const [popular, general] = await Promise.all([popularSearch, generalSearch])
+  if (!popular && !general) throw new Error('Search failed')
+
+  // Where both searches found a book, keep the title-search copy: it carries
+  // the English edition's title.
+  const docs = [
+    ...(general ?? []).map((g) => popular?.find((p) => p.key === g.key) ?? g),
+    ...(popular ?? []).filter((p) => !general?.some((g) => g.key === p.key)),
+  ]
+  const matches = rankMatches(query, docs)
+  // Only a complete answer is worth remembering.
+  if (popular && general) searchCache.set(cacheKey, matches)
+  return matches
+}
+
+/** Every subject Open Library has for a work, across its editions. */
+async function getSubjects(workKey: string): Promise<string[]> {
+  const res = await fetch(
+    `https://openlibrary.org/search.json?q=${encodeURIComponent(`key:${workKey}`)}&limit=1&fields=subject`
+  )
+  if (!res.ok) return []
+  const data: { docs?: { subject?: string[] }[] } = await res.json()
+  return data.docs?.[0]?.subject ?? []
 }
 
 /** Fills in everything else about a book someone picked from the search. */
 export async function bookDetails(match: BookMatch): Promise<BookLookupResult> {
-  const [editions, synopsis, appleCover, appleGenres] = await Promise.all([
+  const [editions, synopsis, subjects, appleCover, appleGenres] = await Promise.all([
     getEditions(match.key).catch(() => []),
     getSynopsis(match.key).catch(() => null),
+    getSubjects(match.key).catch(() => []),
     // Prefer a sharp, current-edition cover from Apple Books; fall back to
     // the large Open Library image.
     bestCover(match.title, match.author).catch(() => null),
@@ -266,7 +354,7 @@ export async function bookDetails(match: BookMatch): Promise<BookLookupResult> {
     pageCount: match.pageCount,
     genre: chooseGenre({
       appleGenres,
-      subjects: match.subjects,
+      subjects,
       firstPublishYear: match.year,
     }),
     coverUrl:

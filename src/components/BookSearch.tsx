@@ -40,7 +40,8 @@ export default function BookSearch({
 }) {
   const listId = useId()
   const [matches, setMatches] = useState<BookMatch[] | null>(null)
-  const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle')
+  // 'more' = the quick results are showing while the slower search finishes.
+  const [state, setState] = useState<'idle' | 'loading' | 'more' | 'error'>('idle')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const wrapper = useRef<HTMLDivElement>(null)
@@ -59,10 +60,23 @@ export default function BookSearch({
     setState('loading')
     setOpen(true)
     try {
-      const found = await searchBooks(query, controller.signal)
+      const found = await searchBooks(query, controller.signal, (early) => {
+        if (controller.signal.aborted) return
+        setMatches(early)
+        setActive(0)
+        setState('more')
+      })
       if (controller.signal.aborted) return
-      setMatches(found)
-      setActive(0)
+      // If the list was already showing, keep the highlighted book
+      // highlighted when the fuller results reorder it.
+      setMatches((shown) => {
+        setActive((i) => {
+          const key = shown?.[i]?.key
+          const at = key ? found.findIndex((m) => m.key === key) : -1
+          return at === -1 ? 0 : at
+        })
+        return found
+      })
       setState('idle')
     } catch {
       if (controller.signal.aborted) return
@@ -80,7 +94,7 @@ export default function BookSearch({
       setState('idle')
       return
     }
-    if (searchOnType) timer.current = setTimeout(() => search(next), 350)
+    if (searchOnType) timer.current = setTimeout(() => search(next), 220)
   }
 
   function close() {
@@ -125,7 +139,7 @@ export default function BookSearch({
     }
     if (e.key === 'Enter') {
       e.preventDefault()
-      if (open && matches && state !== 'loading') {
+      if (open && matches && matches.length + (onUseTyped ? 1 : 0) > 0) {
         if (active < matches.length) pick(matches[active])
         else if (onUseTyped) keepTyped()
       } else if (typed.length >= 2) {
@@ -180,7 +194,7 @@ export default function BookSearch({
           role="listbox"
           className="rise-in absolute inset-x-0 top-full z-30 mt-2 max-h-[26rem] overflow-y-auto rounded-3xl border-2 border-ink bg-white p-1.5 shadow-[0_5px_0_0_var(--color-ink)]"
         >
-          {state === 'loading' && !matches && (
+          {state === 'loading' && (
             <li className="px-3 py-3 text-sm text-stone-500">Searching…</li>
           )}
           {matches?.map((match, i) => (
@@ -212,7 +226,10 @@ export default function BookSearch({
               </button>
             </li>
           ))}
-          {matches && matches.length === 0 && (
+          {state === 'more' && (
+            <li className="px-3 py-1.5 text-xs font-bold text-stone-400">Looking for more…</li>
+          )}
+          {matches && matches.length === 0 && state !== 'more' && (
             <li className="px-3 py-2.5 text-sm text-stone-500">
               {state === 'error'
                 ? 'The search didn’t respond. Try again in a moment.'
