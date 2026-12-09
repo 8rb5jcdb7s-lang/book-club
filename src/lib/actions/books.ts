@@ -29,6 +29,26 @@ function int(formData: FormData, key: string): number | null {
   return Number.isFinite(n) ? n : null
 }
 
+/** A plausible publication year, or nothing. */
+function year(value: number | null | undefined): number | null {
+  return value && value > 0 && value <= 2100 ? value : null
+}
+
+/**
+ * The publication year lives in a column added by a later migration. Until
+ * that has been run, saving falls back to leaving the year out.
+ */
+async function withYearFallback<
+  T extends { publish_year?: number | null },
+  R extends { error: { message: string } | null },
+>(row: T, save: (row: Omit<T, 'publish_year'> | T) => PromiseLike<R>): Promise<R> {
+  const result = await save(row)
+  if (!result.error || !/publish_year/.test(result.error.message)) return result
+  const { publish_year: _dropped, ...rest } = row
+  void _dropped
+  return save(rest)
+}
+
 function readBookFields(formData: FormData) {
   const status = str(formData, 'status') as BookStatus | null
   return {
@@ -45,6 +65,7 @@ function readBookFields(formData: FormData) {
     synopsis: str(formData, 'synopsis'),
     goodreads_id: str(formData, 'goodreads_id'),
     amazon_asin: str(formData, 'amazon_asin'),
+    publish_year: year(int(formData, 'publish_year')),
   }
 }
 
@@ -54,11 +75,7 @@ function validateBookFields(fields: ReturnType<typeof readBookFields>): string |
   if (fields.page_count !== null && fields.page_count < 1) {
     return 'Page count must be at least 1.'
   }
-  if (
-    fields.date_started &&
-    fields.date_finished &&
-    fields.date_finished < fields.date_started
-  ) {
+  if (fields.date_started && fields.date_finished && fields.date_finished < fields.date_started) {
     return 'The finish date is before the start date.'
   }
   return null
@@ -105,7 +122,10 @@ async function finishActiveBooks(supabase: Supabase, exceptId?: string) {
     if (active.id === exceptId) continue
     const { error } = await supabase
       .from('books')
-      .update({ status: 'finished', date_finished: active.date_finished ?? todayStr() })
+      .update({
+        status: 'finished',
+        date_finished: active.date_finished ?? todayStr(),
+      })
       .eq('id', active.id)
     if (!error) changed.push(active)
   }
@@ -137,18 +157,16 @@ export async function createBook(
   const isReading = fields.status === 'reading'
   const previouslyActive = isReading ? await finishActiveBooks(supabase) : []
 
-  const { data: created, error } = await supabase
-    .from('books')
-    .insert({
+  const { data: created, error } = await withYearFallback(
+    {
       ...fields,
       open_library_id: str(formData, 'open_library_id'),
       date_started: fields.status === 'queued' ? null : fields.date_started,
-      date_finished:
-        fields.status === 'finished' ? (fields.date_finished ?? todayStr()) : null,
+      date_finished: fields.status === 'finished' ? (fields.date_finished ?? todayStr()) : null,
       target_finish_date: isReading ? fields.target_finish_date : null,
-    })
-    .select('id')
-    .single()
+    },
+    (row) => supabase.from('books').insert(row).select('id').single()
+  )
 
   if (error) {
     await restoreActiveBooks(supabase, previouslyActive)
@@ -183,20 +201,24 @@ export async function addBookToList(input: {
   const match = input.match
   const details = match ? await bookDetails(match).catch(() => null) : null
 
-  const { error } = await supabase.from('books').insert({
-    title,
-    author: details?.author ?? match?.author ?? null,
-    cover_url: details?.coverUrl ?? null,
-    genre: details?.genre ?? null,
-    open_library_id: details?.openLibraryId ?? match?.key ?? null,
-    page_count: details?.pageCount ?? match?.pageCount ?? null,
-    status: 'queued',
-    picked_by: user.id,
-    pages_read_so_far: 0,
-    synopsis: details?.synopsis ?? null,
-    goodreads_id: details?.goodreadsId ?? null,
-    amazon_asin: details?.amazonAsin ?? null,
-  })
+  const { error } = await withYearFallback(
+    {
+      title,
+      author: details?.author ?? match?.author ?? null,
+      cover_url: details?.coverUrl ?? null,
+      genre: details?.genre ?? null,
+      open_library_id: details?.openLibraryId ?? match?.key ?? null,
+      page_count: details?.pageCount ?? match?.pageCount ?? null,
+      status: 'queued',
+      picked_by: user.id,
+      pages_read_so_far: 0,
+      synopsis: details?.synopsis ?? null,
+      goodreads_id: details?.goodreadsId ?? null,
+      amazon_asin: details?.amazonAsin ?? null,
+      publish_year: year(match?.year),
+    },
+    (row) => supabase.from('books').insert(row)
+  )
 
   if (error) return { error: friendlyError(error) }
 
@@ -298,14 +320,14 @@ export async function updateBook(
   const invalid = validateBookFields(fields)
   if (invalid) return { error: invalid }
 
-  const { error } = await supabase
-    .from('books')
-    .update({
+  const { error } = await withYearFallback(
+    {
       ...fields,
       date_finished:
         fields.status === 'finished' ? (fields.date_finished ?? todayStr()) : fields.date_finished,
-    })
-    .eq('id', bookId)
+    },
+    (row) => supabase.from('books').update(row).eq('id', bookId)
+  )
 
   if (error) return { error: friendlyError(error) }
 

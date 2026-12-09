@@ -325,6 +325,17 @@ export function tasteMatches(
   ratingsNotes: RatingNote[],
   profiles: Profile[]
 ): { closest: TastePair | null; furthest: TastePair | null } {
+  const pairs = tastePairs(ratingsNotes, profiles)
+  if (pairs.length === 0) return { closest: null, furthest: null }
+  const sorted = [...pairs].sort((x, y) => x.averageGap - y.averageGap)
+  return {
+    closest: sorted[0],
+    furthest: sorted.length > 1 ? sorted[sorted.length - 1] : null,
+  }
+}
+
+/** Every pair of members who have rated at least two of the same books. */
+export function tastePairs(ratingsNotes: RatingNote[], profiles: Profile[]): TastePair[] {
   const byUser = new Map<string, Map<string, number>>()
   for (const rn of ratingsNotes) {
     if (rn.rating === null) continue
@@ -354,12 +365,7 @@ export function tasteMatches(
     }
   }
 
-  if (pairs.length === 0) return { closest: null, furthest: null }
-  const sorted = [...pairs].sort((x, y) => x.averageGap - y.averageGap)
-  return {
-    closest: sorted[0],
-    furthest: sorted.length > 1 ? sorted[sorted.length - 1] : null,
-  }
+  return pairs
 }
 
 export function distinctAuthors(books: Book[]): number {

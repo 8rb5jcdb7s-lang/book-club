@@ -40,6 +40,7 @@ export default function BookForm({
   const [synopsis, setSynopsis] = useState(book?.synopsis ?? '')
   const [goodreadsId, setGoodreadsId] = useState(book?.goodreads_id ?? '')
   const [amazonAsin, setAmazonAsin] = useState(book?.amazon_asin ?? '')
+  const [publishYear, setPublishYear] = useState(book?.publish_year?.toString() ?? '')
   const [status, setStatus] = useState<BookStatus>(book?.status ?? defaultStatus)
   const [pickedBy, setPickedBy] = useState(book?.picked_by ?? defaultPickerId ?? '')
   const [dateStarted, setDateStarted] = useState(book?.date_started ?? (isEdit ? '' : today))
@@ -62,6 +63,7 @@ export default function BookForm({
       if (result.synopsis) setSynopsis(result.synopsis)
       if (result.goodreadsId) setGoodreadsId(result.goodreadsId)
       if (result.amazonAsin) setAmazonAsin(result.amazonAsin)
+      setPublishYear(result.publishYear ? String(result.publishYear) : '')
       setLookupStatus('done')
     } catch {
       setLookupStatus('error')
@@ -314,7 +316,7 @@ export default function BookForm({
 
       <details className="panel px-4 py-3 text-sm">
         <summary className="cursor-pointer font-medium text-stone-700">
-          Cover image &amp; links
+          Cover image, year &amp; links
         </summary>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
@@ -329,6 +331,23 @@ export default function BookForm({
               onChange={(e) => setCoverUrl(e.target.value)}
               placeholder="https://…"
               className="input"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="publish_year" className="label">
+              First published
+            </label>
+            <input
+              id="publish_year"
+              name="publish_year"
+              type="number"
+              inputMode="numeric"
+              min="1"
+              max="2100"
+              value={publishYear}
+              onChange={(e) => setPublishYear(e.target.value)}
+              placeholder="e.g. 1989"
+              className="input sm:max-w-40"
             />
           </div>
           <div>

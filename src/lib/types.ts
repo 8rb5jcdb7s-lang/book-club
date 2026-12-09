@@ -26,6 +26,8 @@ export type Book = {
   synopsis: string | null
   goodreads_id: string | null
   amazon_asin: string | null
+  /** Present once supabase/migrations/add_publish_year.sql has been run. */
+  publish_year?: number | null
   created_at: string
 }
 

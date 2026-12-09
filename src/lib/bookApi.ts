@@ -11,6 +11,7 @@ export type BookLookupResult = {
   synopsis: string | null
   goodreadsId: string | null
   amazonAsin: string | null
+  publishYear: number | null
 }
 
 type OpenLibraryDoc = {
@@ -364,5 +365,6 @@ export async function bookDetails(match: BookMatch): Promise<BookLookupResult> {
     synopsis,
     goodreadsId,
     amazonAsin,
+    publishYear: match.year,
   }
 }

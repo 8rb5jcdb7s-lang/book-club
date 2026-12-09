@@ -30,11 +30,22 @@ import {
   raterStats,
   ratingDistribution,
   tasteMatches,
+  tastePairs,
   totalDaysReading,
   totalPagesRead,
   totalWordsInYear,
   type TastePair,
 } from '@/lib/stats'
+import {
+  deadlineRecords,
+  eraBreakdown,
+  lengthVsScore,
+  mobyDicks,
+  mostAgreed,
+  pagesByMember,
+  pickKarma,
+  selfLove,
+} from '@/lib/funStats'
 import { WORDS_PER_PAGE } from '@/lib/wordCount'
 import type { Book, Profile } from '@/lib/types'
 
@@ -120,6 +131,84 @@ function Leaderboard({
                 </div>
               </div>
               <ScoreBadge rating={row.averageRating} size="sm" />
+            </CoverPopover>
+          ))}
+        </ol>
+      )}
+    </section>
+  )
+}
+
+function signed(delta: number): string {
+  return `${delta > 0.04 ? '+' : delta < -0.04 ? '−' : ''}${Math.abs(delta).toFixed(1)}`
+}
+
+/** People ranked by a difference that can go either way, drawn out from a centre line. */
+function DeltaList({
+  title,
+  subtitle,
+  rows,
+  empty,
+}: {
+  title: string
+  subtitle: string
+  rows: { profile: Profile; delta: number; detail: string; books?: Book[]; booksTitle?: string }[]
+  empty: string
+}) {
+  const scale = Math.max(1, ...rows.map((row) => Math.abs(row.delta)))
+  return (
+    <section className="card min-w-0 p-5 sm:p-6">
+      <h2 className="section-title">{title}</h2>
+      <p className="text-sm text-stone-500">{subtitle}</p>
+      {rows.length === 0 ? (
+        <p className="mt-4 text-sm text-stone-400">{empty}</p>
+      ) : (
+        <ol className="mt-4 space-y-3">
+          {rows.map((row, i) => (
+            <CoverPopover
+              as="li"
+              key={row.profile.id}
+              books={row.books ?? []}
+              title={row.booksTitle ?? row.profile.display_name}
+              className="flex items-center gap-3 rounded-2xl"
+            >
+              <Avatar
+                name={row.profile.display_name}
+                url={row.profile.avatar_url}
+                profileId={row.profile.id}
+                size={8}
+                showTooltip={false}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="truncate font-medium text-stone-900">
+                    {row.profile.display_name}
+                  </span>
+                  <span className="text-xs whitespace-nowrap text-stone-400">{row.detail}</span>
+                </div>
+                <div className="bar relative mt-1 h-3">
+                  <span className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-ink/40" />
+                  <span
+                    className={`grow-x absolute inset-y-0 ${
+                      row.delta >= 0
+                        ? 'left-1/2 rounded-r-full bg-emerald-400'
+                        : 'right-1/2 rounded-l-full bg-rose-400'
+                    }`}
+                    style={{
+                      width: `${(Math.abs(row.delta) / scale) * 50}%`,
+                      transformOrigin: row.delta >= 0 ? 'left' : 'right',
+                      animationDelay: `${i * 80}ms`,
+                    }}
+                  />
+                </div>
+              </div>
+              <span
+                className={`chip min-w-12 justify-center tabular-nums ${
+                  row.delta > 0.04 ? 'bg-emerald-200' : row.delta < -0.04 ? 'bg-rose-200' : 'bg-stone-100'
+                }`}
+              >
+                {signed(row.delta)}
+              </span>
             </CoverPopover>
           ))}
         </ol>
@@ -237,6 +326,28 @@ export default async function StatsPage({
   const maxGenreCount = Math.max(1, ...genres.map((g) => g.count))
   const quotesWithContext = quoteWall(q, b, p)
   const wordsYear = year ?? yearOf(todayStr())
+
+  const f = (finishes ?? []).filter((finish) => bookIds.has(finish.book_id))
+  const agreed = mostAgreed(b, rn)
+  const karma = pickKarma(b, rn, p)
+  const selfLovers = selfLove(b, rn, p)
+  const pairs = tastePairs(rn, p)
+  const mapMembers = p
+    .filter((m) => pairs.some((pair) => pair.a.id === m.id || pair.b.id === m.id))
+    .sort((x, y) => x.display_name.localeCompare(y.display_name))
+  const gapBetween = (x: string, y: string) =>
+    pairs.find((pair) => (pair.a.id === x && pair.b.id === y) || (pair.a.id === y && pair.b.id === x))
+  // Colours run from the club's closest pair (green) to its furthest (red).
+  const minGap = Math.min(...pairs.map((pair) => pair.averageGap))
+  const gapRange = Math.max(0.1, Math.max(...pairs.map((pair) => pair.averageGap)) - minGap)
+  const readers = pagesByMember(b, rn, f, p)
+  const maxReaderPages = Math.max(1, ...readers.map((r) => r.pages))
+  const lengths = lengthVsScore(b, rn)
+  const lengthGap = lengths ? lengths.longAverage - lengths.shortAverage : 0
+  const deadlines = new Map(deadlineRecords(b, f, p).map((d) => [d.profile.id, d]))
+  const eras = eraBreakdown(b)
+  const maxEraCount = Math.max(1, ...eras.map((era) => era.books.length))
+  const oldest = [...b].filter((book) => book.publish_year).sort((x, y) => x.publish_year! - y.publish_year!)[0]
 
   const scopeLabel = year ? `in ${year}` : 'together'
 
@@ -463,6 +574,17 @@ export default async function StatsPage({
                 }
               />
               <Award
+                label="Everyone agreed"
+                book={agreed && agreed.book.id !== disagreements[0]?.book.id ? agreed.book : null}
+                detail={
+                  agreed
+                    ? agreed.min === agreed.max
+                      ? `All ${agreed.count} gave it ${agreed.min}`
+                      : `All ${agreed.count} scores between ${agreed.min} and ${agreed.max}`
+                    : undefined
+                }
+              />
+              <Award
                 label="The one that got away"
                 book={abandoned?.book}
                 detail={
@@ -659,8 +781,8 @@ export default async function StatsPage({
             <section className="card p-5 sm:p-6">
               <h2 className="section-title">Race to the finish</h2>
               <p className="text-sm text-stone-500">
-                From the “I finished it!” button: who crosses the line first, and who keeps
-                everyone waiting.
+                From the “I finished it!” button: who crosses the line first, who keeps everyone
+                waiting, and how often each person met the due date.
               </p>
               <div className="no-scrollbar mt-4 overflow-x-auto">
                 <table className="w-full min-w-[26rem] text-sm">
@@ -669,6 +791,7 @@ export default async function StatsPage({
                       <th className="pb-2 font-semibold">Reader</th>
                       <th className="pb-2 text-center font-semibold">Finished 1st</th>
                       <th className="pb-2 text-center font-semibold">Finished last</th>
+                      <th className="pb-2 text-center font-semibold">On time</th>
                       <th className="pb-2 text-right font-semibold">Avg. days</th>
                       <th className="pb-2 text-right font-semibold">Books logged</th>
                     </tr>
@@ -712,6 +835,20 @@ export default async function StatsPage({
                             {r.lasts}
                           </CoverPopover>
                         </td>
+                        <td className="py-2.5 text-center">
+                          {deadlines.has(r.profile.id) ? (
+                            <CoverPopover
+                              as="span"
+                              books={deadlines.get(r.profile.id)!.lateBooks}
+                              title={`${r.profile.display_name} finished after the due date`}
+                              className="rounded-full px-2 font-bold text-stone-700 tabular-nums"
+                            >
+                              {deadlines.get(r.profile.id)!.onTime}/{deadlines.get(r.profile.id)!.total}
+                            </CoverPopover>
+                          ) : (
+                            <span className="text-stone-300">—</span>
+                          )}
+                        </td>
                         <td className="py-2.5 text-right text-stone-700 tabular-nums">
                           {r.averageDays !== null ? r.averageDays.toFixed(0) : '—'}
                         </td>
@@ -748,6 +885,225 @@ export default async function StatsPage({
               }))}
             />
           </div>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            <DeltaList
+              title="Pick karma"
+              subtitle="What everyone else gives your picks, minus what you give theirs. Positive: you get more than you give."
+              empty="This unlocks once people have rated each other’s picks."
+              rows={karma.map((k) => ({
+                profile: k.profile,
+                delta: k.delta,
+                detail: `gets ${k.received.toFixed(1)} · gives ${k.given.toFixed(1)}`,
+              }))}
+            />
+            <DeltaList
+              title="Self-love score"
+              subtitle="How much higher you score your own picks than everyone else does. Hover or tap a row to see them."
+              empty="This unlocks once someone has rated their own pick."
+              rows={selfLovers.map((s) => ({
+                profile: s.profile,
+                delta: s.delta,
+                detail: `own ${s.own.toFixed(1)} · others ${s.others.toFixed(1)}`,
+                books: s.books,
+                booksTitle: `${s.profile.display_name}’s own picks`,
+              }))}
+            />
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            {mapMembers.length > 1 && (
+              <section className="card min-w-0 p-5 sm:p-6">
+                <h2 className="section-title">Taste map</h2>
+                <p className="text-sm text-stone-500">
+                  How many points apart each pair scores, on the books they both rated. Green is
+                  our closest pair, red the furthest apart.
+                </p>
+                <div className="no-scrollbar mt-4 overflow-x-auto">
+                  <table className="mx-auto border-separate border-spacing-1.5">
+                    <thead>
+                      <tr>
+                        <td />
+                        {mapMembers.map((m) => (
+                          <th key={m.id} className="pb-1 font-normal">
+                            <Avatar name={m.display_name} url={m.avatar_url} profileId={m.id} size={9} />
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {mapMembers.map((row) => (
+                        <tr key={row.id}>
+                          <th className="pr-1 font-normal">
+                            <Avatar name={row.display_name} url={row.avatar_url} profileId={row.id} size={9} />
+                          </th>
+                          {mapMembers.map((col) => {
+                            const pair = row.id === col.id ? undefined : gapBetween(row.id, col.id)
+                            return (
+                              <td
+                                key={col.id}
+                                title={
+                                  pair
+                                    ? `${row.display_name} & ${col.display_name}: ${pair.averageGap.toFixed(1)} apart across ${pair.sharedBooks} books`
+                                    : undefined
+                                }
+                                className={`h-12 w-14 rounded-xl text-center text-sm font-extrabold tabular-nums ${
+                                  pair ? 'border-2 border-ink text-ink' : 'bg-stone-100 text-stone-300'
+                                }`}
+                                style={
+                                  pair
+                                    ? {
+                                        backgroundColor: `hsl(${120 * (1 - (pair.averageGap - minGap) / gapRange)}, 75%, 78%)`,
+                                      }
+                                    : undefined
+                                }
+                              >
+                                {pair ? pair.averageGap.toFixed(1) : row.id === col.id ? '' : '–'}
+                              </td>
+                            )
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+
+            {readers.length > 0 && (
+              <section className="card min-w-0 p-5 sm:p-6">
+                <h2 className="section-title">Pages turned</h2>
+                <p className="text-sm text-stone-500">
+                  The books each person finished or scored. The club&apos;s {pages.toLocaleString()}{' '}
+                  pages come to {mobyDicks(pages)}.
+                </p>
+                <ol className="mt-4 space-y-3">
+                  {readers.map((r, i) => (
+                    <CoverPopover
+                      as="li"
+                      key={r.profile.id}
+                      books={r.books}
+                      title={`${r.profile.display_name} read`}
+                      className="group/row flex items-center gap-3 rounded-2xl"
+                    >
+                      <Avatar
+                        name={r.profile.display_name}
+                        url={r.profile.avatar_url}
+                        profileId={r.profile.id}
+                        size={8}
+                        showTooltip={false}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="truncate font-medium text-stone-900">
+                            {r.profile.display_name}
+                          </span>
+                          <span className="text-xs whitespace-nowrap text-stone-400">
+                            {r.books.length} {r.books.length === 1 ? 'book' : 'books'}
+                          </span>
+                        </div>
+                        <div className="bar mt-1 h-3">
+                          <div
+                            className="grow-x bar-fill bg-violet-300 group-hover/row:bg-violet-400 group-data-open/row:bg-violet-400"
+                            style={{
+                              width: `${(r.pages / maxReaderPages) * 100}%`,
+                              animationDelay: `${i * 80}ms`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                      <span className="w-14 text-right font-semibold text-stone-900 tabular-nums">
+                        {r.pages.toLocaleString()}
+                      </span>
+                    </CoverPopover>
+                  ))}
+                </ol>
+              </section>
+            )}
+          </div>
+
+          {(lengths || eras.length > 0) && (
+            <div className="grid gap-6 lg:grid-cols-2">
+              {lengths && (
+                <section className="card min-w-0 p-5 sm:p-6">
+                  <h2 className="section-title">Do long books score worse?</h2>
+                  <p className="text-sm text-stone-500">
+                    {Math.abs(lengthGap) < 0.3
+                      ? 'Not really: length makes no real difference to our scores.'
+                      : lengthGap < 0
+                        ? `Yes: the longer half scores ${Math.abs(lengthGap).toFixed(1)} lower.`
+                        : `No: the longer half scores ${lengthGap.toFixed(1)} higher.`}{' '}
+                    Hover or tap to see the books.
+                  </p>
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    {[
+                      {
+                        label: `Under ${lengths.cutoff} pages`,
+                        score: lengths.shortAverage,
+                        books: lengths.shortBooks,
+                        tone: 'bg-sky-100',
+                      },
+                      {
+                        label: `${lengths.cutoff} pages and up`,
+                        score: lengths.longAverage,
+                        books: lengths.longBooks,
+                        tone: 'bg-amber-100',
+                      },
+                    ].map((half) => (
+                      <CoverPopover
+                        key={half.label}
+                        books={half.books}
+                        title={half.label}
+                        className={`flex flex-col items-center gap-2 rounded-2xl border-2 border-ink p-4 text-center ${half.tone}`}
+                      >
+                        <ScoreBadge rating={half.score} size="lg" />
+                        <p className="text-sm font-bold text-ink">{half.label}</p>
+                        <p className="text-xs text-stone-600">{half.books.length} books</p>
+                      </CoverPopover>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {eras.length > 0 && (
+                <section className="card min-w-0 p-5 sm:p-6">
+                  <h2 className="section-title">By era</h2>
+                  <p className="text-sm text-stone-500">
+                    When our books were first published
+                    {oldest ? `. Oldest: ${oldest.title} (${oldest.publish_year})` : ''}. Hover or tap
+                    a decade to see the books.
+                  </p>
+                  <ul className="mt-4 space-y-1">
+                    {eras.map((era, i) => (
+                      <CoverPopover
+                        as="li"
+                        key={era.key}
+                        books={era.books}
+                        title={`First published: ${era.label}`}
+                        className="group/era grid grid-cols-[4.5rem_1fr_1.5rem] items-center gap-3 rounded-xl py-1 text-sm"
+                      >
+                        <span className="text-stone-700 group-hover/era:text-ink group-data-open/era:font-bold group-data-open/era:text-ink">
+                          {era.label}
+                        </span>
+                        <span className="bar h-3">
+                          <span
+                            className="grow-x block h-full rounded-full bg-rose-300 group-hover/era:bg-rose-400 group-data-open/era:bg-rose-400"
+                            style={{
+                              width: `${(era.books.length / maxEraCount) * 100}%`,
+                              animationDelay: `${i * 60}ms`,
+                            }}
+                          />
+                        </span>
+                        <span className="text-right font-semibold text-stone-900 tabular-nums">
+                          {era.books.length}
+                        </span>
+                      </CoverPopover>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </div>
+          )}
 
           <div className="grid gap-6 lg:grid-cols-2">
             <section className="card p-5 sm:p-6">

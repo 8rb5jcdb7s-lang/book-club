@@ -7,7 +7,17 @@ import BookCover from '@/components/BookCover'
 import CountUp from '@/components/CountUp'
 import ScoreBadge from '@/components/ScoreBadge'
 import { formatDate, todayStr } from '@/lib/dates'
-import { finishSummaries } from '@/lib/stats'
+import { finishSummaries, ratingDistribution } from '@/lib/stats'
+import {
+  deadlineRecords,
+  memberBadges,
+  mobyDicks,
+  pagesByMember,
+  pickKarma,
+  ratingDrift,
+  selfLove,
+  type Vote,
+} from '@/lib/funStats'
 import type { Book, BookFinish, Profile, Quote, RatingNote } from '@/lib/types'
 
 export const metadata: Metadata = { title: 'Member' }
@@ -36,6 +46,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
     { data: ratingsNotes },
     { data: quotes },
     { data: finishes },
+    { data: votes },
     {
       data: { user },
     },
@@ -45,6 +56,8 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
     supabase.from('ratings_notes').select('*'),
     supabase.from('quotes').select('*'),
     supabase.from('book_finishes').select('*'),
+    // Missing until the votes migration has been run; the page copes without it.
+    supabase.from('book_votes').select('book_id, user_id'),
     supabase.auth.getUser(),
   ])
 
@@ -56,7 +69,10 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
   const bookById = new Map(allBooks.map((b) => [b.id, b]))
   const read = allBooks.filter((b) => b.status === 'finished')
   const current = allBooks.find((b) => b.status === 'reading') ?? null
-  const allRatings = ((ratingsNotes as RatingNote[] | null) ?? []).filter((r) => bookById.has(r.book_id))
+  // Scores for the book still being read stay off the page until it's wrapped up.
+  const allRatings = ((ratingsNotes as RatingNote[] | null) ?? []).filter(
+    (r) => bookById.get(r.book_id)?.status === 'finished'
+  )
   const allFinishes = (finishes as BookFinish[] | null) ?? []
   const isMe = user?.id === member.id
   const firstName = member.display_name
@@ -85,10 +101,38 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
       : null
 
   // The book where they broke furthest from the rest of the club.
-  const hotTake = [...compared].sort(
-    (a, b) => Math.abs(b.rating - b.others!) - Math.abs(a.rating - a.others!)
-  )[0]
-  const hasHotTake = hotTake && Math.abs(hotTake.rating - hotTake.others!) >= 1.5
+  const byLead = [...compared].sort((a, b) => b.rating - b.others! - (a.rating - a.others!))
+  const lovedMore = byLead[0] && byLead[0].rating - byLead[0].others! >= 1 ? byLead[0] : null
+  const lovedLess =
+    byLead.length > 1 && byLead[byLead.length - 1].rating - byLead[byLead.length - 1].others! <= -1
+      ? byLead[byLead.length - 1]
+      : null
+  const outliers = [
+    ...(lovedMore ? [{ label: 'Loved it more than anyone', take: lovedMore, tone: 'bg-violet-100' }] : []),
+    ...(lovedLess ? [{ label: 'Wasn’t having it', take: lovedLess, tone: 'bg-orange-100' }] : []),
+  ]
+
+  // --- Extra stats -------------------------------------------------------------
+  const allQuotes = (quotes as Quote[] | null) ?? []
+  const fingerprint = ratingDistribution(scored)
+  const maxFingerprint = Math.max(1, ...fingerprint)
+  const scoresUsed = fingerprint.filter((n) => n > 0).length
+  const usualScore = fingerprint.indexOf(maxFingerprint) + 1
+  const drift = ratingDrift(allRatings, read, member.id)
+  const pagesRead = pagesByMember(read, allRatings, allFinishes, [member])[0] ?? null
+  const deadlines = deadlineRecords(read, allFinishes, [member])[0] ?? null
+  const karma = pickKarma(read, allRatings, members).find((k) => k.profile.id === member.id) ?? null
+  const ownPicks = selfLove(read, allRatings, [member])[0] ?? null
+  const badges = memberBadges({
+    userId: member.id,
+    books: allBooks,
+    ratingsNotes: allRatings,
+    finishes: allFinishes,
+    quotes: allQuotes,
+    votes: (votes as Vote[] | null) ?? [],
+    profiles: members,
+  })
+  const earnedCount = badges.filter((badge) => badge.earned).length
 
   // --- Their picks -----------------------------------------------------------
   const picks = allBooks
@@ -136,7 +180,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
     ? allFinishes.find((f) => f.book_id === current.id && f.user_id === member.id)
     : null
 
-  const memberQuotes = ((quotes as Quote[] | null) ?? [])
+  const memberQuotes = allQuotes
     .filter((q) => q.user_id === member.id && bookById.has(q.book_id))
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
 
@@ -227,7 +271,46 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
       )}
 
       {/* Fun facts about how they read */}
-      {(critic || twin || hasHotTake || race) && (
+      {/* Badges */}
+      <section>
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <h2 className="section-title">Badges</h2>
+          <p className="text-sm text-stone-500">
+            {earnedCount} of {badges.length} earned
+          </p>
+        </div>
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[...badges.filter((x) => x.earned), ...badges.filter((x) => !x.earned)].map((badge, i) => (
+            <li
+              key={badge.key}
+              title={badge.how}
+              className={`flex flex-col items-center rounded-2xl border-2 px-2 py-3 text-center ${
+                badge.earned
+                  ? 'rise-in border-ink bg-white shadow-[0_3px_0_0_var(--color-ink)]'
+                  : 'border-dashed border-stone-300'
+              }`}
+              style={badge.earned ? { animationDelay: `${i * 60}ms` } : undefined}
+            >
+              <span
+                aria-hidden
+                className={`flex size-12 items-center justify-center rounded-full border-2 text-2xl ${
+                  badge.earned ? 'border-ink bg-sun' : 'border-stone-300 bg-stone-100 opacity-50 grayscale'
+                }`}
+              >
+                {badge.emoji}
+              </span>
+              <p className={`mt-2 text-sm font-extrabold ${badge.earned ? 'text-ink' : 'text-stone-400'}`}>
+                {badge.name}
+              </p>
+              <p className={`mt-0.5 line-clamp-2 text-xs ${badge.earned ? 'text-stone-600' : 'text-stone-400'}`}>
+                {badge.earned ? (badge.detail ?? badge.how) : badge.how}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {(critic || twin || outliers.length > 0 || race || scored.length > 0) && (
         <section>
           <h2 className="section-title mb-3">Reader report</h2>
           <ul className="grid gap-3 sm:grid-cols-2">
@@ -283,26 +366,120 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                 </div>
               </li>
             )}
-            {hasHotTake && (
-              <li className="rounded-2xl border-2 border-ink bg-violet-100 p-4">
-                <p className="eyebrow">Hottest take</p>
-                <Link href={`/books/${hotTake.book.id}`} className="group mt-1.5 flex items-center gap-3">
+            {outliers.map(({ label, take, tone }) => (
+              <li key={label} className={`rounded-2xl border-2 border-ink p-4 ${tone}`}>
+                <p className="eyebrow">{label}</p>
+                <Link href={`/books/${take.book.id}`} className="group mt-1.5 flex items-center gap-3">
                   <BookCover
-                    coverUrl={hotTake.book.cover_url}
-                    title={hotTake.book.title}
-                    author={hotTake.book.author}
+                    coverUrl={take.book.cover_url}
+                    title={take.book.title}
+                    author={take.book.author}
                     className="aspect-[2/3] w-11 shrink-0"
                   />
                   <div className="min-w-0">
                     <p className="line-clamp-2 font-serif text-lg leading-snug font-semibold text-ink group-hover:underline">
-                      {hotTake.book.title}
+                      {take.book.title}
                     </p>
                     <p className="text-sm text-stone-700">
-                      Gave it {Number.isInteger(hotTake.rating) ? hotTake.rating : hotTake.rating.toFixed(1)}; everyone
-                      else averaged {hotTake.others!.toFixed(1)}
+                      Gave it {Number.isInteger(take.rating) ? take.rating : take.rating.toFixed(1)}; everyone
+                      else averaged {take.others!.toFixed(1)}
                     </p>
                   </div>
                 </Link>
+              </li>
+            ))}
+            {scored.length > 0 && (
+              <li className="rounded-2xl border-2 border-ink bg-white p-4">
+                <p className="eyebrow">Score fingerprint</p>
+                <ol className="mt-2 grid h-16 grid-cols-10 items-end gap-1" aria-hidden>
+                  {fingerprint.map((n, i) => (
+                    <li key={i} className="flex h-full flex-col justify-end">
+                      <span
+                        className={`grow-y block rounded-t-md ${n > 0 ? 'border-2 border-b-0 border-ink' : ''}`}
+                        style={{
+                          height: n > 0 ? `${Math.max(12, (n / maxFingerprint) * 100)}%` : '3px',
+                          backgroundColor: n > 0 ? `hsl(${(i / 9) * 120}, 75%, 72%)` : 'var(--color-stone-200)',
+                          animationDelay: `${i * 40}ms`,
+                        }}
+                      />
+                      <span className="mt-1 text-center text-[10px] font-semibold text-stone-500">{i + 1}</span>
+                    </li>
+                  ))}
+                </ol>
+                <p className="mt-1.5 text-sm text-stone-700">
+                  Uses {scoresUsed} of the 10 scores; most often gives a {usualScore}.
+                </p>
+              </li>
+            )}
+            {drift && (
+              <li className="rounded-2xl border-2 border-ink bg-lime-100 p-4">
+                <p className="eyebrow">Over time</p>
+                <p className="mt-1 font-serif text-xl font-semibold text-ink">
+                  {drift.delta <= -0.4 ? 'Getting harsher' : drift.delta >= 0.4 ? 'Getting softer' : 'Steady as ever'}
+                </p>
+                <p className="text-sm text-stone-700">
+                  Averaged {drift.early.toFixed(1)} on their earlier books and {drift.late.toFixed(1)} on the
+                  recent ones.
+                </p>
+              </li>
+            )}
+            {pagesRead && (
+              <li className="rounded-2xl border-2 border-ink bg-violet-100 p-4">
+                <p className="eyebrow">Pages turned</p>
+                <p className="mt-1 font-serif text-xl font-semibold text-ink">
+                  {pagesRead.pages.toLocaleString()} pages
+                </p>
+                <p className="text-sm text-stone-700">
+                  Across {pagesRead.books.length} {pagesRead.books.length === 1 ? 'book' : 'books'}. That’s{' '}
+                  {mobyDicks(pagesRead.pages)}.
+                </p>
+              </li>
+            )}
+            {deadlines && (
+              <li className="rounded-2xl border-2 border-ink bg-rose-100 p-4">
+                <p className="eyebrow">Deadlines</p>
+                <p className="mt-1 font-serif text-xl font-semibold text-ink">
+                  On time {deadlines.onTime} of {deadlines.total}
+                </p>
+                <p className="text-sm text-stone-700">
+                  {deadlines.bestStreak > 1
+                    ? `Best run: ${deadlines.bestStreak} in a row.`
+                    : deadlines.onTime === 0
+                      ? 'Fashionably late, every time.'
+                      : 'No streak yet.'}
+                </p>
+              </li>
+            )}
+            {karma && (
+              <li className="rounded-2xl border-2 border-ink bg-emerald-100 p-4">
+                <p className="eyebrow">Pick karma</p>
+                <p className="mt-1 font-serif text-xl font-semibold text-ink">
+                  {karma.delta >= 0.3
+                    ? 'Gets more than they give'
+                    : karma.delta <= -0.3
+                      ? 'Gives more than they get'
+                      : 'All square'}
+                </p>
+                <p className="text-sm text-stone-700">
+                  The club gives their picks {karma.received.toFixed(1)}; they give everyone else’s{' '}
+                  {karma.given.toFixed(1)}.
+                </p>
+              </li>
+            )}
+            {ownPicks && (
+              <li className="rounded-2xl border-2 border-ink bg-amber-100 p-4">
+                <p className="eyebrow">Self-love score</p>
+                <p className="mt-1 font-serif text-xl font-semibold text-ink">
+                  {ownPicks.delta >= 0.3
+                    ? 'Backs their own picks'
+                    : ownPicks.delta <= -0.3
+                      ? 'Their own harshest critic'
+                      : 'Fair to their own picks'}
+                </p>
+                <p className="text-sm text-stone-700">
+                  Scores their own picks {ownPicks.own.toFixed(1)}; everyone else gives them{' '}
+                  {ownPicks.others.toFixed(1)}.
+                </p>
               </li>
             )}
             {race && (
