@@ -258,8 +258,9 @@ export default function BookHistory({ rows }: { rows: HistoryRow[] }) {
                             coverUrl={row.book.cover_url}
                             title={row.book.title}
                             author={row.book.author}
-                            className="aspect-[2/3] w-8 shrink-0"
+                            className="h-[3.75rem] w-10 shrink-0"
                             size="sm"
+                            whole
                           />
                           <span className="font-serif font-semibold text-ink group-hover:underline">
                             {row.book.title}

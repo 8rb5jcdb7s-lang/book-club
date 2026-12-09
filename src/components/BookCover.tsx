@@ -65,6 +65,7 @@ export default function BookCover({
   className = '',
   size = 'md',
   transitionName,
+  whole = false,
 }: {
   coverUrl: string | null
   title: string
@@ -74,9 +75,12 @@ export default function BookCover({
   size?: CoverSize
   /** Give the same name on two pages and the cover glides between them. */
   transitionName?: string
+  /** Never trim the picture to fill the frame; for tiny thumbnails, where the edge takes up more of the box. */
+  whole?: boolean
 }) {
   const [failed, setFailed] = useState<string[]>([])
-  const [oddShape, setOddShape] = useState(false)
+  const [measuredOdd, setOddShape] = useState(false)
+  const oddShape = whole || measuredOdd
 
   // Ask for a right-sized copy; if that one won't load, fall back to the original.
   const sized = coverUrl ? sizedCoverUrl(coverUrl, size) : null
