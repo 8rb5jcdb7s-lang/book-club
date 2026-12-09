@@ -1,6 +1,6 @@
 import { bestCover } from './covers'
 import { chooseGenre } from './genres'
-import { cleanSynopsis, pickBlurb } from './synopsis'
+import { chooseSynopsis, cleanSynopsis, matchesBook, pickBlurb } from './synopsis'
 
 export type BookLookupResult = {
   title: string | null
@@ -45,22 +45,15 @@ async function getAppleBook(
 ): Promise<{ genres: string[]; description: string | null }> {
   const term = encodeURIComponent(`${title} ${author ?? ''}`.trim())
   const res = await fetch(
-    `https://itunes.apple.com/search?term=${term}&entity=ebook&limit=8&country=us&lang=en_us`
+    `https://itunes.apple.com/search?term=${term}&entity=ebook&limit=25&country=us&lang=en_us`
   )
   if (!res.ok) return { genres: [], description: null }
   const data: { results?: AppleBook[] } = await res.json()
 
-  const simplify = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
-  const wantedTitle = simplify(title.replace(/[:(].*$/, ''))
-  const lastName = simplify(author ?? '').split(' ').pop()
-  const matches = (data.results ?? []).filter(
-    (r) =>
-      simplify(r.trackName ?? '').startsWith(wantedTitle) &&
-      (!lastName || simplify(r.artistName ?? '').includes(lastName))
-  )
+  const matches = (data.results ?? []).filter((r) => matchesBook(title, author, r.trackName, r.artistName))
   // Without an author to check against, a same-titled book's blurb is too
   // easy to pick up by mistake.
-  const description = lastName ? pickBlurb(matches.map((r) => r.description)) : null
+  const description = author ? pickBlurb(matches.map((r) => r.description)) : null
   return { genres: matches[0]?.genres ?? [], description }
 }
 
@@ -370,8 +363,9 @@ export async function bookDetails(match: BookMatch): Promise<BookLookupResult> {
       appleCover ??
       (match.coverId ? `https://covers.openlibrary.org/b/id/${match.coverId}-L.jpg` : null),
     openLibraryId: match.key,
-    // The publisher's blurb reads better than Open Library's notes, when there is one.
-    synopsis: apple.description ?? openLibrarySynopsis,
+    // The publisher's blurb from Apple Books reads better than Open Library's
+    // notes, unless it's only a line or two.
+    synopsis: chooseSynopsis([apple.description, openLibrarySynopsis]),
     goodreadsId,
     amazonAsin,
     publishYear: match.year,

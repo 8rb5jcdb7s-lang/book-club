@@ -68,11 +68,12 @@ const ENGLISH_WORDS = new Set(
 export function looksEnglish(text: string): boolean {
   const words = text.toLowerCase().match(/[a-zà-ÿ']+/g) ?? []
   if (words.length < 20) return false
-  return words.filter((w) => ENGLISH_WORDS.has(w)).length / words.length > 0.25
+  // Other languages share a few of these words (in, is, a) but land well under this.
+  return words.filter((w) => ENGLISH_WORDS.has(w)).length / words.length > 0.16
 }
 
 const PRAISE =
-  /best\s?sell|best books?\b|favou?rite books?\b|book of the year|books of the year|editors'? choice|critics'? pick|essential read|must-read|will be reading|books you|\bnamed an? |\bwinner\b|\bwinning\b|finalist|(?:long|short)-?listed|\bprize\b|\baward\b|anniversary edition|most anticipated|notable books?|inspiration for|netflix|miniseries|motion picture|now a (?:major|hulu|series|film)|editorial reviews?|book club pick|\bedition\b|new introduction|new foreword/i
+  /best\s?sell|best books?\b|great american novels?|\bone of (?:the|time|npr|amazon|barack)|commemorative|in celebration of|favou?rite books?\b|book of the year|books of the year|editors'? choice|critics'? pick|essential read|must-read|will be reading|books you|\bnamed an? |\bwinner\b|\bwinning\b|finalist|(?:long|short)-?listed|\bprize\b|\baward\b|anniversary edition|most anticipated|notable books?|inspiration for|netflix|miniseries|motion picture|now a (?:major|hulu|series|film)|editorial reviews?|book club pick|\bedition\b|new introduction|new foreword/i
 
 // "Book two is available now!" and the like, wherever they turn up.
 const PLUGS = /[^.!?\n]*\b(?:is available now|available for pre-?order|coming soon)\b[^.!?\n]*[.!?]\s*/gi
@@ -121,4 +122,61 @@ export function pickBlurb(descriptions: (string | null | undefined)[]): string |
     .map(stripPraise)
     .filter((blurb) => blurb.length >= 200 && blurb.length <= 3000 && looksEnglish(blurb))
   return blurbs.find((blurb) => blurb.length >= 400) ?? blurbs[0] ?? null
+}
+
+function simplify(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+}
+
+/** A title without its subtitle or a leading "The" / "A" / "An". */
+function coreTitle(title: string): string {
+  return simplify(title.replace(/[:(].*$/, '')).replace(/^(?:the|an?) /, '')
+}
+
+/**
+ * Apple stars out rude words in titles ("B******t Jobs"). Where a starred
+ * word fits a word of the title we're after, read it as that word.
+ */
+function uncensor(gotTitle: string, title: string): string {
+  if (!gotTitle.includes('*')) return gotTitle
+  const words = title.split(/\s+/)
+  return gotTitle
+    .split(/\s+/)
+    .map((word) => {
+      if (!word.includes('*')) return word
+      const shape = new RegExp(`^${word.replace(/[^\w*]/g, '').replace(/\*+/g, '\\w+')}$`, 'i')
+      return words.find((w) => shape.test(w.replace(/[^\w]/g, ''))) ?? word
+    })
+    .join(' ')
+}
+
+/**
+ * Whether a search result from a bookshop is the book we mean: its title
+ * starts with ours, and its author shares our author's last name.
+ */
+export function matchesBook(
+  title: string,
+  author: string | null,
+  gotTitle: string | null | undefined,
+  gotAuthor: string | null | undefined
+): boolean {
+  const wanted = coreTitle(title)
+  if (!wanted || !coreTitle(uncensor(gotTitle ?? '', title)).startsWith(wanted)) return false
+  const lastName = simplify(author ?? '').split(' ').pop()
+  return !lastName || simplify(gotAuthor ?? '').includes(lastName)
+}
+
+/**
+ * Chooses between the synopses the different sources came back with, given
+ * best source first: the first that's a proper length, or failing that the
+ * longest of whatever there is.
+ */
+export function chooseSynopsis(candidates: (string | null | undefined)[]): string | null {
+  const found = candidates.filter((c): c is string => Boolean(c && c.trim()))
+  return found.find((c) => c.length >= 400) ?? [...found].sort((a, b) => b.length - a.length)[0] ?? null
 }
