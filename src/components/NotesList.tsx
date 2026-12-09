@@ -1,5 +1,7 @@
 import Avatar from '@/components/Avatar'
 import ScoreBadge from '@/components/ScoreBadge'
+import ReactionBar from '@/components/ReactionBar'
+import type { ReactionSummary } from '@/lib/reactions'
 import type { RatingNote } from '@/lib/types'
 
 type Row = RatingNote & {
@@ -10,11 +12,14 @@ export default function NotesList({
   ratingsNotes,
   currentUserId = null,
   hideSpoilers = false,
+  reactions = null,
 }: {
   ratingsNotes: Row[]
   currentUserId?: string | null
   /** Tuck other people's written thoughts away (the viewer is still reading). */
   hideSpoilers?: boolean
+  /** Reactions by note id; null until the reactions table exists. */
+  reactions?: Record<string, ReactionSummary[]> | null
 }) {
   if (ratingsNotes.length === 0) {
     return <p className="empty-state">No ratings or notes yet. Be the first!</p>
@@ -58,6 +63,9 @@ export default function NotesList({
                   {rn.notes}
                 </p>
               ))}
+            {rn.notes && reactions && (
+              <ReactionBar target={{ noteId: rn.id }} reactions={reactions[rn.id] ?? []} className="mt-3" />
+            )}
           </li>
         )
       })}

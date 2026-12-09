@@ -23,15 +23,10 @@ export default async function Nav() {
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-2">
           <svg viewBox="0 0 32 32" className="h-7 w-7" aria-hidden="true">
-            <rect width="32" height="32" rx="7" fill="#1c1917" />
-            <path
-              d="M16 10.5c-2-1.6-4.6-2.2-7.5-2v13c2.900-.2 5.500.4 7.500 2 2-1.600 4.600-2.200 7.500-2v-13c-2.900-.2-5.500.4-7.500 2z"
-              fill="none"
-              stroke="#faf8f4"
-              strokeWidth="1.8"
-              strokeLinejoin="round"
-            />
-            <path d="M16 10.5v13" stroke="#f59e0b" strokeWidth="1.8" strokeLinecap="round" />
+            <rect x="1" y="1" width="30" height="30" rx="6" fill="#fbf6ec" stroke="#2b2520" strokeWidth="2" />
+            <rect x="7" y="19.500" width="18" height="5" rx="1.500" fill="#fcd34d" stroke="#2b2520" strokeWidth="1.800" />
+            <rect x="9" y="13.700" width="15" height="5" rx="1.500" fill="#7dd3fc" stroke="#2b2520" strokeWidth="1.800" />
+            <rect x="8" y="7.900" width="16" height="5" rx="1.500" fill="#fda4af" stroke="#2b2520" strokeWidth="1.800" />
           </svg>
           <span className="font-serif text-xl font-semibold text-stone-900">Book Club</span>
         </Link>

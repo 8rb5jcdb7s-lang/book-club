@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Fredoka, Geist_Mono, Nunito } from "next/font/google";
 import "./globals.css";
 import Nav from "@/components/Nav";
+import AppShell from "@/components/AppShell";
 
 const nunito = Nunito({
   variable: "--font-nunito",
@@ -24,10 +25,19 @@ export const metadata: Metadata = {
     template: "%s · Book Club",
   },
   description: "Tracking what we're reading and what we thought of it",
+  // Opens full screen, without Safari's bars, when added to an iPhone's home screen.
+  appleWebApp: {
+    capable: true,
+    title: "Book Club",
+    statusBarStyle: "default",
+  },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
   themeColor: "#fbf6ec",
+  // Draw right to the edges; the page pads itself around the notch and home bar.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -45,6 +55,7 @@ export default function RootLayout({
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-10">
           {children}
         </main>
+        <AppShell />
       </body>
     </html>
   );

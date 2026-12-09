@@ -10,6 +10,7 @@ import Avatar from '@/components/Avatar'
 import BookCover from '@/components/BookCover'
 import FinishLogger from '@/components/FinishLogger'
 import NotesList from '@/components/NotesList'
+import { summarizeReactions, type ReactionRow } from '@/lib/reactions'
 import PickerSelect from '@/components/PickerSelect'
 import QuoteList from '@/components/QuoteList'
 import RatingInput from '@/components/RatingInput'
@@ -41,6 +42,7 @@ export default async function BookDetailPage({
     { data: quotes },
     { data: members },
     { data: finishes },
+    { data: reactionRows },
   ] = await Promise.all([
     supabase.auth.getUser(),
     supabase
@@ -64,6 +66,8 @@ export default async function BookDetailPage({
       .select('user_id, finished_at')
       .eq('book_id', id)
       .order('finished_at', { ascending: true }),
+    // Missing (null) until the reactions migration has been run.
+    supabase.from('reactions').select('note_id, quote_id, user_id, emoji'),
   ])
 
   if (!book) notFound()
@@ -82,6 +86,10 @@ export default async function BookDetailPage({
   const pace = historicalPace(book)
 
   const notes = ratingsNotes ?? []
+  const memberNames = new Map((members ?? []).map((m) => [m.id, m.display_name]))
+  const reactions = reactionRows as ReactionRow[] | null
+  const noteReactions = reactions && summarizeReactions(reactions, 'note_id', user?.id ?? null, memberNames)
+  const quoteReactions = reactions && summarizeReactions(reactions, 'quote_id', user?.id ?? null, memberNames)
   const myRating = notes.find((rn) => rn.user_id === user?.id) ?? null
   const rated = notes.filter((rn) => rn.rating !== null)
   const dnfCount = notes.filter((rn) => rn.did_not_finish).length
@@ -292,13 +300,19 @@ export default async function BookDetailPage({
             ratingsNotes={notes}
             currentUserId={user?.id ?? null}
             hideSpoilers={hideSpoilers}
+            reactions={noteReactions}
           />
         </section>
       </div>
 
       <section>
         <h2 className="section-title mb-3">Favorite quotes</h2>
-        <QuoteList bookId={book.id} quotes={quotes ?? []} currentUserId={user?.id ?? ''} />
+        <QuoteList
+          bookId={book.id}
+          quotes={quotes ?? []}
+          currentUserId={user?.id ?? ''}
+          reactions={quoteReactions}
+        />
       </section>
     </div>
   )

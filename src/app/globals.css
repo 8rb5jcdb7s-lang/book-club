@@ -24,6 +24,9 @@
 
 @layer base {
   body {
+    /* Keep clear of the iPhone's notch (sideways) and home bar. */
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    -webkit-tap-highlight-color: transparent;
     background-color: var(--color-paper);
     color: var(--color-ink);
     font-family: var(--font-sans);
@@ -223,6 +226,19 @@
 }
 
 /* Stats: covers that pop out of a bar when you hover it. */
+@keyframes reaction-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.12);
+  }
+}
+.reaction-pop {
+  animation: reaction-pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @keyframes popover-in {
   from {
     opacity: 0;
@@ -251,4 +267,22 @@
   .cover-pop {
     animation: none;
   }
+}
+
+/* iPhone: Safari zooms the page when a focused field's text is under 16px. */
+@supports (-webkit-touch-callout: none) {
+  input,
+  select,
+  textarea,
+  .input {
+    font-size: 16px;
+  }
+}
+
+/* No double-tap zoom delay on things you tap. */
+a,
+button,
+summary,
+label {
+  touch-action: manipulation;
 }

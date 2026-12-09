@@ -62,6 +62,7 @@ haven't yet:
 - `add_email_log_outcome.sql` — records how many of each email were sent or failed (shown on the profile page)
 - `add_book_votes.sql` — thumbs-up votes on the Want to Read list
 - `add_profile_bio.sql` — the one-line bio on each member's profile page
+- `add_reactions.sql` — emoji reactions on notes and quotes
 - `add_publish_year.sql` — each book's publication year, for the "by era" chart on Stats
 
 ## 8. Keeping Supabase awake

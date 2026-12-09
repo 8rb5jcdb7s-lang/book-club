@@ -46,6 +46,8 @@ import {
   pickKarma,
   selfLove,
 } from '@/lib/funStats'
+import ReactionBar from '@/components/ReactionBar'
+import { reactionCounts, summarizeReactions, type ReactionRow } from '@/lib/reactions'
 import { WORDS_PER_PAGE } from '@/lib/wordCount'
 import type { Book, Profile } from '@/lib/types'
 
@@ -263,12 +265,19 @@ export default async function StatsPage({
     { data: profiles },
     { data: quotes },
     { data: finishes },
+    { data: reactionRows },
+    {
+      data: { user },
+    },
   ] = await Promise.all([
       supabase.from('books').select('*'),
       supabase.from('ratings_notes').select('*'),
       supabase.from('profiles').select('*'),
       supabase.from('quotes').select('*'),
       supabase.from('book_finishes').select('*'),
+      // Missing (null) until the reactions migration has been run.
+      supabase.from('reactions').select('note_id, quote_id, user_id, emoji'),
+      supabase.auth.getUser(),
     ])
 
   const allBooks = books ?? []
@@ -325,6 +334,14 @@ export default async function StatsPage({
   const genres = genreBreakdown(b)
   const maxGenreCount = Math.max(1, ...genres.map((g) => g.count))
   const quotesWithContext = quoteWall(q, b, p)
+  const reactions = reactionRows as ReactionRow[] | null
+  const quoteReactions =
+    reactions &&
+    summarizeReactions(reactions, 'quote_id', user?.id ?? null, new Map(p.map((m) => [m.id, m.display_name])))
+  const likes = reactionCounts(reactions ?? [], 'quote_id')
+  const mostLiked = [...quotesWithContext]
+    .filter((quote) => likes.has(quote.id))
+    .sort((x, y) => likes.get(y.id)! - likes.get(x.id)!)[0]
   const wordsYear = year ?? yearOf(todayStr())
 
   const f = (finishes ?? []).filter((finish) => bookIds.has(finish.book_id))
@@ -1175,6 +1192,24 @@ export default async function StatsPage({
                 No quotes saved yet. Add favorite lines from any book&apos;s page.
               </p>
             ) : (
+              <>
+              {mostLiked && (
+                <figure className="card mb-5 bg-sun p-5 sm:p-6">
+                  <figcaption className="eyebrow">
+                    Most-liked line · {likes.get(mostLiked.id)}{' '}
+                    {likes.get(mostLiked.id) === 1 ? 'reaction' : 'reactions'}
+                  </figcaption>
+                  <blockquote className="mt-2 font-serif text-xl leading-relaxed text-ink italic sm:text-2xl">
+                    “{mostLiked.quote_text}”
+                  </blockquote>
+                  <p className="mt-2 text-sm text-stone-700">
+                    <Link href={`/books/${mostLiked.book_id}`} className="font-bold hover:underline">
+                      {mostLiked.bookTitle}
+                    </Link>{' '}
+                    · saved by {mostLiked.authorName}
+                  </p>
+                </figure>
+              )}
               <ul className="gap-4 sm:columns-2 lg:columns-3">
                 {quotesWithContext.map((quote) => (
                   <li
@@ -1191,9 +1226,17 @@ export default async function StatsPage({
                       {quote.page_number ? `, p. ${quote.page_number}` : ''} · saved by{' '}
                       {quote.authorName}
                     </p>
+                    {quoteReactions && (
+                      <ReactionBar
+                        target={{ quoteId: quote.id }}
+                        reactions={quoteReactions[quote.id] ?? []}
+                        className="mt-3"
+                      />
+                    )}
                   </li>
                 ))}
               </ul>
+              </>
             )}
           </section>
         </>
