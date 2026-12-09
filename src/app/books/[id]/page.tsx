@@ -13,7 +13,12 @@ import FinishLogger from '@/components/FinishLogger'
 import NotesList from '@/components/NotesList'
 import Synopsis from '@/components/Synopsis'
 import { cleanSynopsis } from '@/lib/synopsis'
-import { groupReplies, summarizeReactions, type CommentRow, type ReactionRow } from '@/lib/reactions'
+import {
+  groupReplies,
+  summarizeReactions,
+  type CommentRow,
+  type ReactionRow,
+} from '@/lib/reactions'
 import PickerSelect from '@/components/PickerSelect'
 import QuoteList from '@/components/QuoteList'
 import RatingInput from '@/components/RatingInput'
@@ -28,11 +33,7 @@ const STATUS_LABELS = {
   queued: { label: 'Want to read', className: 'bg-stone-200' },
 } as const
 
-export default async function BookDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>
-}) {
+export default async function BookDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const supabase = await createClient()
 
@@ -47,6 +48,7 @@ export default async function BookDetailPage({
     { data: finishes },
     { data: reactionRows },
     { data: commentRows },
+    { data: shelf },
   ] = await Promise.all([
     getSessionUser(supabase),
     supabase
@@ -74,6 +76,12 @@ export default async function BookDetailPage({
     supabase.from('reactions').select('note_id, quote_id, user_id, emoji'),
     // Likewise for the replies (comments) migration.
     supabase.from('comments').select('id, note_id, quote_id, user_id, body, created_at'),
+    // The finished shelf in History's order, for the previous/next links.
+    supabase
+      .from('books')
+      .select('id, title')
+      .eq('status', 'finished')
+      .order('date_finished', { ascending: false, nullsFirst: false }),
   ])
 
   if (!book) notFound()
@@ -88,6 +96,10 @@ export default async function BookDetailPage({
     suggestedPickerId = pickQueue(pickedBooks ?? [], members ?? [])[0]?.profile.id ?? null
   }
 
+  const shelfIndex = (shelf ?? []).findIndex((b) => b.id === book.id)
+  const newer = shelfIndex > 0 ? shelf![shelfIndex - 1] : null
+  const older = shelfIndex >= 0 && shelfIndex < shelf!.length - 1 ? shelf![shelfIndex + 1] : null
+
   const days = daysTaken(book)
   const pace = historicalPace(book)
 
@@ -96,8 +108,10 @@ export default async function BookDetailPage({
   const synopsis = cleanSynopsis(book.synopsis)
   const memberNames = new Map((members ?? []).map((m) => [m.id, m.display_name]))
   const reactions = reactionRows as ReactionRow[] | null
-  const noteReactions = reactions && summarizeReactions(reactions, 'note_id', user?.id ?? null, memberNames)
-  const quoteReactions = reactions && summarizeReactions(reactions, 'quote_id', user?.id ?? null, memberNames)
+  const noteReactions =
+    reactions && summarizeReactions(reactions, 'note_id', user?.id ?? null, memberNames)
+  const quoteReactions =
+    reactions && summarizeReactions(reactions, 'quote_id', user?.id ?? null, memberNames)
   const people = new Map((members ?? []).map((m) => [m.id, m]))
   const comments = commentRows as CommentRow[] | null
   const noteReplies = comments && groupReplies(comments, 'note_id', people)
@@ -146,25 +160,98 @@ export default async function BookDetailPage({
     })
   }
 
-  return (
-    <div className="space-y-10">
-      <div className="card flex flex-col gap-6 p-5 sm:flex-row sm:p-6">
-        <BookCover
-          coverUrl={book.cover_url}
-          title={book.title}
-          author={book.author}
-          className="mx-auto aspect-[2/3] w-40 shrink-0 self-start sm:mx-0 sm:w-44"
-          size="lg"
-          transitionName={`cover-${book.id}`}
+  // Shown inside the book's card on phones, and in the pinned side column on
+  // wide screens.
+  const everyone = (members ?? []).length > 0 && book.status !== 'queued' && (
+    <div>
+      <p className="text-xs font-medium tracking-wide text-stone-400 uppercase">
+        Everyone&apos;s rating
+      </p>
+      <ul className="mt-1.5 flex flex-wrap gap-2">
+        {(members ?? []).map((member) => {
+          const theirs = notes.find((rn) => rn.user_id === member.id)
+          return (
+            <li
+              key={member.id}
+              className="flex items-center gap-2 rounded-full border-2 border-ink bg-white py-1 pr-2 pl-1"
+            >
+              <Avatar
+                name={member.display_name}
+                url={member.avatar_url}
+                profileId={member.id}
+                size={7}
+                showTooltip={false}
+              />
+              <span className="max-w-28 truncate text-sm font-bold text-ink">
+                {member.display_name}
+              </span>
+              {theirs?.rating != null ? (
+                <ScoreBadge rating={theirs.rating} size="sm" decimals={0} />
+              ) : theirs?.did_not_finish ? (
+                <span className="chip bg-stone-200 px-2 text-[11px]">DNF</span>
+              ) : (
+                <span className="px-1.5 text-xs font-bold text-stone-400">not yet</span>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+  const actions = (
+    <div className="flex flex-wrap items-center gap-2 pt-1">
+      {book.status === 'queued' && (
+        <StartReadingButton
+          bookId={book.id}
+          members={members ?? []}
+          suggestedPickerId={suggestedPickerId}
+          className="btn btn-primary"
         />
-        <div className="min-w-0 flex-1 space-y-4">
+      )}
+      <Link href={`/books/${book.id}/edit`} className="btn btn-secondary">
+        Edit
+      </Link>
+      <a
+        href={goodreadsUrl(book)}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="btn bg-[#efe3cc] hover:bg-[#e6d6b8]"
+      >
+        Goodreads <span aria-hidden="true">↗</span>
+      </a>
+      <a
+        href={amazonUrl(book)}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="btn bg-orange-200 hover:bg-orange-300"
+      >
+        Amazon <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+  )
+
+  return (
+    <div className="space-y-10 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start lg:gap-x-8 lg:gap-y-10 lg:space-y-0">
+      <div className="card flex flex-col gap-6 p-5 sm:flex-row sm:p-6 lg:contents">
+        {/* Wide screens: the cover, ratings and buttons stay put while the rest scrolls. */}
+        <div className="mx-auto w-40 shrink-0 self-start sm:mx-0 sm:w-44 lg:sticky lg:top-24 lg:col-start-1 lg:row-span-4 lg:row-start-1 lg:w-auto lg:space-y-5">
+          <BookCover
+            coverUrl={book.cover_url}
+            title={book.title}
+            author={book.author}
+            className="aspect-[2/3] w-full"
+            size="lg"
+            transitionName={`cover-${book.id}`}
+          />
+          <div className="hidden space-y-4 lg:block">
+            {everyone}
+            {actions}
+          </div>
+        </div>
+        <div className="min-w-0 flex-1 space-y-4 lg:col-start-2 lg:rounded-3xl lg:border-2 lg:border-ink lg:bg-white lg:p-6 lg:shadow-[0_5px_0_0_var(--color-ink)]">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <span
-                className={`chip ${status.className}`}
-              >
-                {status.label}
-              </span>
+              <span className={`chip ${status.className}`}>{status.label}</span>
               <h1 className="mt-2 text-3xl leading-tight font-semibold text-stone-900 sm:text-4xl">
                 {book.title}
               </h1>
@@ -201,78 +288,15 @@ export default async function BookDetailPage({
             </dl>
           )}
 
-          {(members ?? []).length > 0 && book.status !== 'queued' && (
-            <div>
-              <p className="text-xs font-medium tracking-wide text-stone-400 uppercase">
-                Everyone&apos;s rating
-              </p>
-              <ul className="mt-1.5 flex flex-wrap gap-2">
-                {(members ?? []).map((member) => {
-                  const theirs = notes.find((rn) => rn.user_id === member.id)
-                  return (
-                    <li
-                      key={member.id}
-                      className="flex items-center gap-2 rounded-full border-2 border-ink bg-white py-1 pr-2 pl-1"
-                    >
-                      <Avatar
-                        name={member.display_name}
-                        url={member.avatar_url}
-                        profileId={member.id}
-                        size={7}
-                        showTooltip={false}
-                      />
-                      <span className="max-w-28 truncate text-sm font-bold text-ink">
-                        {member.display_name}
-                      </span>
-                      {theirs?.rating != null ? (
-                        <ScoreBadge rating={theirs.rating} size="sm" decimals={0} />
-                      ) : theirs?.did_not_finish ? (
-                        <span className="chip bg-stone-200 px-2 text-[11px]">DNF</span>
-                      ) : (
-                        <span className="px-1.5 text-xs font-bold text-stone-400">not yet</span>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
-          )}
+          <div className="lg:hidden">{everyone}</div>
 
           {synopsis && <Synopsis text={synopsis} />}
 
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            {book.status === 'queued' && (
-<StartReadingButton
-                bookId={book.id}
-                members={members ?? []}
-                suggestedPickerId={suggestedPickerId}
-                className="btn btn-primary"
-              />
-            )}
-            <Link href={`/books/${book.id}/edit`} className="btn btn-secondary">
-              Edit
-            </Link>
-            <a
-              href={goodreadsUrl(book)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn bg-[#efe3cc] hover:bg-[#e6d6b8]"
-            >
-              Goodreads <span aria-hidden="true">↗</span>
-            </a>
-            <a
-              href={amazonUrl(book)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn bg-orange-200 hover:bg-orange-300"
-            >
-              Amazon <span aria-hidden="true">↗</span>
-            </a>
-          </div>
+          <div className="lg:hidden">{actions}</div>
         </div>
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-2">
+      <div className="grid gap-8 lg:col-start-2 xl:grid-cols-2">
         <section id="rate" className="scroll-mt-24">
           <h2 className="section-title mb-3">Your rating &amp; notes</h2>
           {book.status === 'reading' && (
@@ -311,7 +335,7 @@ export default async function BookDetailPage({
         </section>
       </div>
 
-      <section>
+      <section className="lg:col-start-2">
         <h2 className="section-title mb-3">Favorite quotes</h2>
         <QuoteList
           bookId={book.id}
@@ -321,6 +345,28 @@ export default async function BookDetailPage({
           replies={quoteReplies}
         />
       </section>
+
+      {(newer || older) && (
+        <nav
+          aria-label="More from History"
+          className="flex items-stretch justify-between gap-3 lg:col-start-2"
+        >
+          {newer ? (
+            <Link href={`/books/${newer.id}`} className="btn btn-secondary min-w-0 max-w-[48%]">
+              <span aria-hidden="true">←</span>
+              <span className="truncate">{newer.title}</span>
+            </Link>
+          ) : (
+            <span />
+          )}
+          {older && (
+            <Link href={`/books/${older.id}`} className="btn btn-secondary min-w-0 max-w-[48%]">
+              <span className="truncate">{older.title}</span>
+              <span aria-hidden="true">→</span>
+            </Link>
+          )}
+        </nav>
+      )}
     </div>
   )
 }

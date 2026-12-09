@@ -1,6 +1,7 @@
 'use client'
 
 import { useActionState } from 'react'
+import { confirmDialog } from '@/lib/confirm'
 import { addQuote, deleteQuote, type QuoteFormState } from '@/lib/actions/quotes'
 import Responses from '@/components/Responses'
 import type { ReactionSummary, Reply } from '@/lib/reactions'
@@ -45,16 +46,19 @@ export default function QuoteList({
                   {q.page_number ? ` · p. ${q.page_number}` : ''}
                 </span>
                 {q.user_id === currentUserId && (
-                  <form
-                    action={deleteQuote.bind(null, q.id)}
-                    onSubmit={(e) => {
-                      if (!confirm('Delete this quote?')) e.preventDefault()
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirmDialog('Delete this quote?', {
+                        confirmLabel: 'Delete',
+                        danger: true,
+                      })
+                      if (ok) await deleteQuote(q.id)
                     }}
+                    className="font-medium hover:text-red-600"
                   >
-                    <button type="submit" className="font-medium hover:text-red-600">
-                      Delete
-                    </button>
-                  </form>
+                    Delete
+                  </button>
                 )}
               </div>
               <Responses

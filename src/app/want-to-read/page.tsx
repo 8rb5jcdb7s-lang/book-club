@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import Avatar from '@/components/Avatar'
 import BookCover from '@/components/BookCover'
+import HoverPeek from '@/components/HoverPeek'
 import ConfirmActionButton from '@/components/ConfirmActionButton'
 import RandomPick from '@/components/RandomPick'
 import VoteButton from '@/components/VoteButton'
@@ -86,18 +87,28 @@ export default async function WantToReadPage() {
         </p>
       ) : (
         <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-          {books.map((book) => (
+          {books.map((book, index) => (
             <li key={book.id} className="flex flex-col">
               <Link
                 href={`/books/${book.id}`}
                 aria-label={`Open ${book.title}`}
-                className="block transition-transform hover:-translate-y-1"
+                className="group/shelf relative block transition-transform hover:z-30 hover:-translate-y-1"
               >
                 <BookCover
                   coverUrl={book.cover_url}
                   title={book.title}
                   author={book.author}
                   className="aspect-[2/3] w-full"
+                />
+                <HoverPeek
+                  title={book.title}
+                  author={book.author}
+                  facts={[
+                    book.page_count ? `${book.page_count.toLocaleString()} pages` : '',
+                    book.genre ?? '',
+                  ].filter(Boolean)}
+                  synopsis={book.synopsis}
+                  flip={index % 5 >= 3}
                 />
               </Link>
               <div className="mt-3 flex flex-1 flex-col">

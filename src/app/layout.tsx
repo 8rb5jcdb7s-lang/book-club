@@ -4,6 +4,8 @@ import "./globals.css";
 import Nav from "@/components/Nav";
 import AppShell from "@/components/AppShell";
 import Toaster from "@/components/Toaster";
+import Footer from "@/components/Footer";
+import ConfirmHost from "@/components/ConfirmHost";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
@@ -92,7 +94,9 @@ export default function RootLayout({
         >
           {children}
         </main>
+        <Footer />
         <Toaster />
+        <ConfirmHost />
         {/* Anonymous visit and page-speed numbers, shown in the Vercel dashboard. */}
         <Analytics />
         <SpeedInsights />

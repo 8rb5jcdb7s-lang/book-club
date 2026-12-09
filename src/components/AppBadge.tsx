@@ -18,5 +18,19 @@ export default function AppBadge({ count }: { count: number }) {
     const done = count > 0 ? nav.setAppBadge(count) : nav.clearAppBadge?.()
     done?.catch(() => {})
   }, [count])
+
+  // The same number in the browser tab, like "(2) History · Book Club". Page
+  // changes rewrite the title, so it's put back each time.
+  useEffect(() => {
+    const prefix = count > 0 ? `(${count}) ` : ''
+    const apply = () => {
+      const bare = document.title.replace(/^\(\d+\) /, '')
+      if (document.title !== prefix + bare) document.title = prefix + bare
+    }
+    apply()
+    const observer = new MutationObserver(apply)
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true })
+    return () => observer.disconnect()
+  }, [count])
   return null
 }

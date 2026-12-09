@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import Avatar from '@/components/Avatar'
 import ReactionBar from '@/components/ReactionBar'
+import { confirmDialog } from '@/lib/confirm'
 import { toast } from '@/lib/toast'
 import { addReply, deleteReply } from '@/lib/actions/reactions'
 import type { ReactionSummary, ReactionTarget, Reply } from '@/lib/reactions'
@@ -52,8 +53,8 @@ export default function Responses({
     })
   }
 
-  function remove(id: string) {
-    if (!confirm('Delete this reply?')) return
+  async function remove(id: string) {
+    if (!(await confirmDialog('Delete this reply?', { confirmLabel: 'Delete', danger: true }))) return
     startTransition(async () => {
       const result = await deleteReply(id)
       if (result?.error) setError(result.error)

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { confirmDialog } from '@/lib/confirm'
 
 /**
  * A button that asks for confirmation, runs a server action, and shows any
@@ -30,9 +31,9 @@ export default function ConfirmActionButton({
       <button
         type="button"
         disabled={isPending}
-        onClick={() => {
-          if (confirmMessage && !confirm(confirmMessage)) return
-          if (secondConfirmMessage && !confirm(secondConfirmMessage)) return
+        onClick={async () => {
+          if (confirmMessage && !(await confirmDialog(confirmMessage))) return
+          if (secondConfirmMessage && !(await confirmDialog(secondConfirmMessage))) return
           startTransition(async () => {
             const result = await action()
             setError(result?.error ?? null)

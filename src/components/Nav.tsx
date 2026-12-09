@@ -1,10 +1,9 @@
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/supabase/user'
-import { logout } from '@/app/logout/actions'
-import Avatar from '@/components/Avatar'
 import NavLinks from '@/components/NavLinks'
 import TabBar from '@/components/TabBar'
+import UserMenu from '@/components/UserMenu'
 import AppBadge from '@/components/AppBadge'
 
 export default async function Nav() {
@@ -80,24 +79,11 @@ export default async function Nav() {
           <NavLinks />
 
           <div className="hidden items-center gap-2 sm:ml-auto sm:flex">
-            <Link
-              href={`/members/${user.id}`}
-              className="flex items-center gap-2 rounded-full py-1 pr-3 pl-1 text-sm font-bold text-stone-700 transition-colors hover:bg-stone-200/70"
-              title="Your profile"
-            >
-              <Avatar
-                name={profile?.display_name ?? user.email ?? '?'}
-                url={profile?.avatar_url}
-                size={7}
-                showTooltip={false}
-              />
-              <span className="max-w-32 truncate">{profile?.display_name ?? 'Profile'}</span>
-            </Link>
-            <form action={logout} className="hidden sm:block">
-              <button type="submit" className="btn btn-ghost btn-sm">
-                Sign out
-              </button>
-            </form>
+            <UserMenu
+              userId={user.id}
+              name={profile?.display_name ?? user.email ?? 'Profile'}
+              avatarUrl={profile?.avatar_url ?? null}
+            />
           </div>
         </div>
       </header>
