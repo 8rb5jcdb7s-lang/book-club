@@ -62,6 +62,29 @@ export async function removePushSubscription(endpoint: string): Promise<Result> 
   return undefined
 }
 
+/**
+ * Forgets every device except this one. Removing the app from the Home
+ * Screen and adding it again leaves the old install's sign-up behind; this
+ * clears it out.
+ */
+export async function removeOtherPushSubscriptions(keepEndpoint: string): Promise<Result> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await getSessionUser(supabase)
+  if (!user) return { error: 'Not signed in.' }
+
+  const { error } = await supabase
+    .from('push_subscriptions')
+    .delete()
+    .eq('user_id', user.id)
+    .neq('endpoint', keepEndpoint)
+  if (error) return { error: friendly(error.message) }
+
+  revalidatePath('/profile')
+  return undefined
+}
+
 /** Saves which kinds of notification the member has switched off. */
 export async function setPushMuted(kinds: string[]): Promise<Result> {
   const supabase = await createClient()

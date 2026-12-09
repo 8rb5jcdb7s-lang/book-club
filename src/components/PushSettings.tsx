@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from 'react'
 import {
+  removeOtherPushSubscriptions,
   removePushSubscription,
   savePushSubscription,
   sendTestPush,
@@ -48,9 +49,12 @@ async function detect(): Promise<Device> {
 export default function PushSettings({
   publicKey,
   muted: initialMuted,
+  deviceCount = 0,
 }: {
   publicKey: string | null
   muted: string[]
+  /** How many devices this member has signed up, this one included. */
+  deviceCount?: number
 }) {
   const [device, setDevice] = useState<Device>('checking')
   const [muted, setMuted] = useState<string[]>(initialMuted)
@@ -109,6 +113,21 @@ export default function PushSettings({
       setDevice('off')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t turn notifications off.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function removeOthers() {
+    setBusy(true)
+    setError(null)
+    setTest(null)
+    try {
+      const registration = await navigator.serviceWorker.getRegistration()
+      const subscription = await registration?.pushManager.getSubscription()
+      if (!subscription) return
+      const result = await removeOtherPushSubscriptions(subscription.endpoint)
+      if (result?.error) setError(result.error)
     } finally {
       setBusy(false)
     }
@@ -176,6 +195,20 @@ export default function PushSettings({
               <p className="text-sm font-bold text-emerald-700">
                 Notifications are on for this device ✓
               </p>
+              {deviceCount > 1 && (
+                <p className="panel px-4 py-3 text-sm leading-snug text-stone-700">
+                  You have {deviceCount} devices signed up. If you only use this one (for example,
+                  you removed the app and added it again), clear out the rest.{' '}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={removeOthers}
+                    className="font-extrabold text-ink underline"
+                  >
+                    Keep only this device
+                  </button>
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"

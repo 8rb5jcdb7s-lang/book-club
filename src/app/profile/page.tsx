@@ -91,6 +91,13 @@ export default async function ProfilePage({
     )
   const unfinished = myRatings.filter((r) => r.rating === null && r.did_not_finish)
 
+  // How many devices this member has notifications on for (null until the
+  // table exists).
+  const { count: deviceCount } = await supabase
+    .from('push_subscriptions')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', user.id)
+
   const displayName = profile?.display_name ?? user.email?.split('@')[0] ?? 'Member'
 
   return (
@@ -206,6 +213,7 @@ export default async function ProfilePage({
             <PushSettings
               publicKey={pushPublicKey()}
               muted={mutedKinds(profile?.push_muted)}
+              deviceCount={deviceCount ?? 0}
             />
           </section>
 
