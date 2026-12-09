@@ -1,39 +1,59 @@
 'use client'
 
-import { useActionState } from 'react'
-import { addToWantToRead, type BookFormState } from '@/lib/actions/books'
+import { useState, useTransition } from 'react'
+import BookSearch from '@/components/BookSearch'
+import { addBookToList } from '@/lib/actions/books'
+import type { BookMatch } from '@/lib/bookApi'
 
+/** Search for a book, pick the right one from the list, and it's added. */
 export default function WantToReadAddForm() {
-  const [state, formAction, pending] = useActionState<BookFormState, FormData>(
-    addToWantToRead,
-    undefined
-  )
+  const [title, setTitle] = useState('')
+  const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null)
+  const [isPending, startTransition] = useTransition()
+
+  function add(match: BookMatch | null) {
+    const typed = title.trim()
+    if (!match && !typed) return
+    setMessage(null)
+    startTransition(async () => {
+      const result = await addBookToList(match ? { match } : { title: typed })
+      if (result?.error) {
+        setMessage({ text: result.error, isError: true })
+        return
+      }
+      setMessage({ text: `Added “${match?.title ?? typed}” to the list.`, isError: false })
+      setTitle('')
+    })
+  }
 
   return (
-    <form action={formAction} className="card p-4">
+    <div className="card relative z-20 p-4">
       <label htmlFor="want-title" className="label">
         Add a book to the list
       </label>
-      <div className="flex flex-wrap gap-2">
-        <input
-          id="want-title"
-          name="title"
-          placeholder="Book title"
-          required
-          readOnly={pending}
-          className="input min-w-0 flex-1"
-        />
-        <button type="submit" disabled={pending} className="btn btn-primary">
-          {pending ? 'Finding book…' : 'Add to list'}
-        </button>
-      </div>
-      {state?.error ? (
-        <p className="mt-2 text-sm text-red-600">{state.error}</p>
+      <BookSearch
+        id="want-title"
+        value={title}
+        onChange={setTitle}
+        onPick={(match) => add(match)}
+        onUseTyped={() => add(null)}
+        typedLabel={(typed) => `None of these: add “${typed}” without details`}
+        busy={isPending}
+        placeholder="Start typing a title…"
+      />
+      {message ? (
+        <p
+          role="status"
+          className={`mt-2 text-sm ${message.isError ? 'text-red-600' : 'text-emerald-700'}`}
+        >
+          {message.text}
+        </p>
       ) : (
         <p className="hint">
-          Cover, author and synopsis are filled in automatically. Add the author’s name if it finds the wrong book.
+          Pick the right book from the matches and its cover, author and synopsis are filled in.
+          Add the author’s name to narrow it down.
         </p>
       )}
-    </form>
+    </div>
   )
 }

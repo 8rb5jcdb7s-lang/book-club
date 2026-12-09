@@ -4,7 +4,8 @@ import { GENRES } from '@/lib/genres'
 import { useActionState, useState } from 'react'
 import Link from 'next/link'
 import { createBook, updateBook, type BookFormState } from '@/lib/actions/books'
-import { lookupBook } from '@/lib/bookApi'
+import { bookDetails, type BookMatch } from '@/lib/bookApi'
+import BookSearch from '@/components/BookSearch'
 import BookCover from '@/components/BookCover'
 import CoverPicker from '@/components/CoverPicker'
 import type { Book, BookStatus, Profile } from '@/lib/types'
@@ -48,19 +49,12 @@ export default function BookForm({
     'idle'
   )
 
-  async function handleLookup() {
-    if (!title.trim()) return
+  async function handlePick(match: BookMatch) {
     setLookupStatus('loading')
+    setTitle(match.title)
+    if (match.author) setAuthor(match.author)
     try {
-      const result = await lookupBook(`${title} ${author}`.trim())
-      if (!result) {
-        setLookupStatus('error')
-        return
-      }
-      if (result.title && result.title.toLowerCase() !== title.trim().toLowerCase()) {
-        setTitle(result.title)
-      }
-      if (result.author && !author) setAuthor(result.author)
+      const result = await bookDetails(match)
       if (result.pageCount) setPageCount(String(result.pageCount))
       if (result.genre) setGenre(result.genre)
       if (result.coverUrl) setCoverUrl(result.coverUrl)
@@ -88,43 +82,31 @@ export default function BookForm({
             <label htmlFor="title" className="label">
               Title
             </label>
-            <div className="flex gap-2">
-              <input
-                id="title"
-                name="title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                onKeyDown={(e) => {
-                  // Enter in the title box looks the book up rather than
-                  // submitting a half-filled form.
-                  if (e.key === 'Enter' && !isEdit && lookupStatus === 'idle') {
-                    e.preventDefault()
-                    handleLookup()
-                  }
-                }}
-                required
-                autoFocus={!isEdit}
-                placeholder="e.g. The Remains of the Day"
-                className="input"
-              />
-              <button
-                type="button"
-                onClick={handleLookup}
-                disabled={lookupStatus === 'loading' || !title.trim()}
-                className="btn btn-secondary shrink-0"
-              >
-                {lookupStatus === 'loading' ? 'Looking up…' : 'Look up'}
-              </button>
-            </div>
+            <BookSearch
+              id="title"
+              name="title"
+              value={title}
+              onChange={setTitle}
+              onPick={handlePick}
+              busy={lookupStatus === 'loading'}
+              required
+              autoFocus={!isEdit}
+              searchOnType={!isEdit}
+              placeholder="e.g. The Remains of the Day"
+            />
             <p
               className={`hint ${lookupStatus === 'done' ? 'text-emerald-700' : ''}`}
               role="status"
             >
               {lookupStatus === 'done'
-                ? 'Filled in details from Open Library — edit anything that looks off.'
+                ? 'Details filled in. Edit anything that looks off.'
                 : lookupStatus === 'error'
-                  ? 'No match found — fill in the details by hand.'
-                  : 'Type a title and press “Look up” to fill in the rest automatically.'}
+                  ? 'Couldn’t fetch the details. Fill them in by hand.'
+                  : lookupStatus === 'loading'
+                    ? 'Fetching the details…'
+                    : isEdit
+                      ? 'Press “Search” to pick a book and refill its details.'
+                      : 'Start typing and pick the right book to fill in the rest.'}
             </p>
           </div>
 

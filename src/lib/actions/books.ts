@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { lookupBook } from '@/lib/bookApi'
+import { bookDetails, type BookMatch } from '@/lib/bookApi'
 import { todayStr } from '@/lib/dates'
 import { notifyBookStarted } from '@/lib/notifications'
 import { getSiteUrl } from '@/lib/siteUrl'
@@ -161,13 +161,17 @@ export async function createBook(
   redirect(isReading ? '/' : fields.status === 'finished' ? '/books' : '/want-to-read')
 }
 
-export async function addToWantToRead(
-  _prevState: BookFormState,
-  formData: FormData
-): Promise<BookFormState> {
+/**
+ * Adds a book to the want-to-read list: either one picked from the search
+ * results (its details are then filled in), or just a title as typed.
+ */
+export async function addBookToList(input: {
+  match?: BookMatch
+  title?: string
+}): Promise<ActionResult> {
   const supabase = await createClient()
 
-  const title = str(formData, 'title')
+  const title = (input.match?.title ?? input.title ?? '').trim()
   if (!title) return { error: 'Title is required.' }
 
   const {
@@ -175,22 +179,23 @@ export async function addToWantToRead(
   } = await supabase.auth.getUser()
   if (!user) return { error: 'You must be signed in.' }
 
-  // A failed lookup shouldn't stop the book being added.
-  const result = await lookupBook(title).catch(() => null)
+  // Failing to fetch the extras shouldn't stop the book being added.
+  const match = input.match
+  const details = match ? await bookDetails(match).catch(() => null) : null
 
   const { error } = await supabase.from('books').insert({
-    title: result?.title ?? title,
-    author: result?.author ?? null,
-    cover_url: result?.coverUrl ?? null,
-    genre: result?.genre ?? null,
-    open_library_id: result?.openLibraryId ?? null,
-    page_count: result?.pageCount ?? null,
+    title,
+    author: details?.author ?? match?.author ?? null,
+    cover_url: details?.coverUrl ?? null,
+    genre: details?.genre ?? null,
+    open_library_id: details?.openLibraryId ?? match?.key ?? null,
+    page_count: details?.pageCount ?? match?.pageCount ?? null,
     status: 'queued',
     picked_by: user.id,
     pages_read_so_far: 0,
-    synopsis: result?.synopsis ?? null,
-    goodreads_id: result?.goodreadsId ?? null,
-    amazon_asin: result?.amazonAsin ?? null,
+    synopsis: details?.synopsis ?? null,
+    goodreads_id: details?.goodreadsId ?? null,
+    amazon_asin: details?.amazonAsin ?? null,
   })
 
   if (error) return { error: friendlyError(error) }
