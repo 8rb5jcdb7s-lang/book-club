@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import Avatar from '@/components/Avatar'
 import BookCover from '@/components/BookCover'
 import CountUp from '@/components/CountUp'
+import CoverPopover from '@/components/CoverPopover'
 import ScoreBadge from '@/components/ScoreBadge'
 import WordCountCard from '@/components/WordCountCard'
 import { todayStr, yearOf } from '@/lib/dates'
@@ -78,7 +79,7 @@ function Leaderboard({
 }: {
   title: string
   subtitle: string
-  rows: { profile: Profile; averageRating: number; detail: string }[]
+  rows: { profile: Profile; averageRating: number; detail: string; books?: Book[]; booksTitle?: string }[]
 }) {
   return (
     <section className="card p-5 sm:p-6">
@@ -89,7 +90,13 @@ function Leaderboard({
       ) : (
         <ol className="mt-4 space-y-3">
           {rows.map((row, i) => (
-            <li key={row.profile.id} className="flex items-center gap-3">
+            <CoverPopover
+              as="li"
+              key={row.profile.id}
+              books={row.books ?? []}
+              title={row.booksTitle ?? row.profile.display_name}
+              className="group/row flex items-center gap-3 rounded-2xl"
+            >
               <span className="w-4 text-sm font-semibold text-stone-400 tabular-nums">{i + 1}</span>
               <Avatar
                 name={row.profile.display_name}
@@ -106,13 +113,13 @@ function Leaderboard({
                 </div>
                 <div className="bar mt-1 h-3">
                   <div
-                    className="grow-x bar-fill"
+                    className="grow-x bar-fill group-hover/row:bg-amber-500 group-data-open/row:bg-amber-500"
                     style={{ width: `${row.averageRating * 10}%`, animationDelay: `${i * 80}ms` }}
                   />
                 </div>
               </div>
               <ScoreBadge rating={row.averageRating} size="sm" />
-            </li>
+            </CoverPopover>
           ))}
         </ol>
       )}
@@ -231,6 +238,32 @@ export default async function StatsPage({
   const wordsYear = year ?? yearOf(todayStr())
 
   const scopeLabel = year ? `in ${year}` : 'together'
+
+  // The books behind each figure, for the covers that pop up on hover.
+  const newestFirst = [...shelf].reverse()
+  const booksInMonth = (key: string) => shelf.filter((book) => book.date_finished?.slice(0, 7) === key)
+  const booksInGenre = (genre: string) =>
+    newestFirst.filter((book) => (book.genre || 'Uncategorized') === genre)
+  const booksPickedBy = (id: string) => newestFirst.filter((book) => book.picked_by === id)
+  const booksScored = (score: number) => {
+    const ids = new Set(
+      rn.filter((r) => r.rating !== null && Math.floor(r.rating) === score).map((r) => r.book_id)
+    )
+    return newestFirst.filter((book) => ids.has(book.id))
+  }
+  // Who crossed the line first and last on each book (needs two finishers).
+  const finishedFirst = new Map<string, Book[]>()
+  const finishedLast = new Map<string, Book[]>()
+  for (const book of newestFirst) {
+    const order = (finishes ?? [])
+      .filter((f) => f.book_id === book.id)
+      .sort((x, y) => x.finished_at.localeCompare(y.finished_at))
+    if (order.length < 2) continue
+    const first = order[0].user_id
+    const last = order[order.length - 1].user_id
+    finishedFirst.set(first, [...(finishedFirst.get(first) ?? []), book])
+    finishedLast.set(last, [...(finishedLast.get(last) ?? []), book])
+  }
 
   return (
     <div className="space-y-8 sm:space-y-10">
@@ -358,7 +391,7 @@ export default async function StatsPage({
             <section className="card p-5 sm:p-6">
               <h2 className="section-title">Pages by month</h2>
               <p className="text-sm text-stone-500">
-                Counted in the month each book was finished. Tap or hover a bar to see the books.
+                Counted in the month each book was finished. Hover or tap a bar to see the books.
               </p>
               <div className="no-scrollbar mt-5 overflow-x-auto">
                 <ol
@@ -369,29 +402,25 @@ export default async function StatsPage({
                   }}
                 >
                   {months.map((month, i) => (
-                    <li
+                    <CoverPopover
+                      as="li"
                       key={month.key}
-                      className="group/month relative flex h-full flex-col justify-end"
-                      tabIndex={month.pages > 0 ? 0 : undefined}
+                      books={booksInMonth(month.key)}
+                      title={`Finished in ${month.label}`}
+                      className="group/month relative flex h-full flex-col justify-end rounded-xl"
                     >
                       {month.pages > 0 && (
-                        <>
-                          <span className="mb-1 text-center text-[11px] font-medium text-stone-500 tabular-nums">
-                            {month.pages.toLocaleString()}
-                          </span>
-                          <span className="tooltip bottom-full left-1/2 mb-1 flex -translate-x-1/2 flex-col group-hover/month:opacity-100 group-focus/month:opacity-100">
-                            {month.titles.map((title) => (
-                              <span key={title} className="max-w-48 truncate">
-                                {title}
-                              </span>
-                            ))}
-                          </span>
-                        </>
+                        <span
+                          data-popover-anchor
+                          className="mb-1 text-center text-[11px] font-medium text-stone-500 tabular-nums"
+                        >
+                          {month.pages.toLocaleString()}
+                        </span>
                       )}
                       <span
                         className={`grow-y block rounded-t-xl ${
                           month.pages > 0
-                            ? 'border-2 border-b-0 border-ink bg-amber-400 group-hover/month:bg-amber-500'
+                            ? 'border-2 border-b-0 border-ink bg-amber-400 group-hover/month:bg-amber-500 group-data-open/month:bg-amber-500'
                             : 'bg-stone-200'
                         }`}
                         style={{
@@ -402,7 +431,7 @@ export default async function StatsPage({
                       <span className="mt-1.5 text-center text-[11px] whitespace-nowrap text-stone-400">
                         {month.label}
                       </span>
-                    </li>
+                    </CoverPopover>
                   ))}
                 </ol>
               </div>
@@ -482,18 +511,27 @@ export default async function StatsPage({
                 <h2 className="section-title">How we score</h2>
                 <p className="text-sm text-stone-500">
                   All {totalRatings} ratings{year ? ` from ${year}` : ''}, by score. Half points
-                  count with the number below.
+                  count with the number below. Hover or tap a bar to see the books.
                 </p>
                 <ol className="mt-5 grid h-40 grid-cols-10 items-end gap-1.5 sm:gap-2">
                   {distribution.map((n, i) => (
-                    <li key={i} className="flex h-full flex-col justify-end">
+                    <CoverPopover
+                      as="li"
+                      key={i}
+                      books={booksScored(i + 1)}
+                      title={`Books someone gave ${i + 1}${i < 9 ? ` or ${i + 1}.5` : ''}`}
+                      className="group/score flex h-full flex-col justify-end rounded-xl"
+                    >
                       {n > 0 && (
-                        <span className="mb-1 text-center text-xs font-medium text-stone-500 tabular-nums">
+                        <span
+                          data-popover-anchor
+                          className="mb-1 text-center text-xs font-medium text-stone-500 tabular-nums"
+                        >
                           {n}
                         </span>
                       )}
                       <span
-                        className={`grow-y block rounded-t-xl ${n > 0 ? "border-2 border-b-0 border-ink" : ""}`}
+                        className={`grow-y block rounded-t-xl transition-[filter] group-hover/score:brightness-90 group-data-open/score:brightness-90 ${n > 0 ? 'border-2 border-b-0 border-ink' : ''}`}
                         style={{
                           height: n > 0 ? `${Math.max(6, (n / maxDistribution) * 80)}%` : '3px',
                           backgroundColor:
@@ -504,7 +542,7 @@ export default async function StatsPage({
                       <span className="mt-1.5 text-center text-xs font-semibold text-stone-500 tabular-nums">
                         {i + 1}
                       </span>
-                    </li>
+                    </CoverPopover>
                   ))}
                 </ol>
               </section>
@@ -548,11 +586,23 @@ export default async function StatsPage({
                         <p className="truncate font-serif text-lg font-semibold text-stone-900">
                           {m.profile.display_name}
                         </p>
-                        <p className="text-xs text-stone-500">
-                          {m.pickCount} {m.pickCount === 1 ? 'pick' : 'picks'} · {m.quoteCount}{' '}
+                        <div className="text-xs text-stone-500">
+                          <CoverPopover
+                            as="span"
+                            books={booksPickedBy(m.profile.id)}
+                            title={`${m.profile.display_name}’s picks`}
+                            className={
+                              m.pickCount > 0
+                                ? 'rounded font-bold underline decoration-dotted underline-offset-2 hover:text-ink'
+                                : ''
+                            }
+                          >
+                            {m.pickCount} {m.pickCount === 1 ? 'pick' : 'picks'}
+                          </CoverPopover>{' '}
+                          · {m.quoteCount}{' '}
                           {m.quoteCount === 1 ? 'quote' : 'quotes'}
                           {m.dnfCount > 0 && ` · ${m.dnfCount} unfinished`}
-                        </p>
+                        </div>
                       </div>
                     </div>
                     <dl className="mt-4 grid grid-cols-2 gap-2 text-center">
@@ -633,22 +683,28 @@ export default async function StatsPage({
                           </span>
                         </td>
                         <td className="py-2.5 text-center">
-                          <span
+                          <CoverPopover
+                            as="span"
+                            books={finishedFirst.get(r.profile.id) ?? []}
+                            title={`${r.profile.display_name} finished first`}
                             className={`inline-flex h-7 min-w-7 items-center justify-center rounded-full px-2 font-bold tabular-nums ${
                               r.firsts > 0 ? 'border-2 border-ink bg-sun text-ink' : 'text-stone-300'
                             }`}
                           >
                             {r.firsts}
-                          </span>
+                          </CoverPopover>
                         </td>
                         <td className="py-2.5 text-center">
-                          <span
+                          <CoverPopover
+                            as="span"
+                            books={finishedLast.get(r.profile.id) ?? []}
+                            title={`${r.profile.display_name} finished last`}
                             className={`inline-flex h-7 min-w-7 items-center justify-center rounded-full px-2 font-bold tabular-nums ${
                               r.lasts > 0 ? 'border-2 border-ink bg-rose-200 text-ink' : 'text-stone-300'
                             }`}
                           >
                             {r.lasts}
-                          </span>
+                          </CoverPopover>
                         </td>
                         <td className="py-2.5 text-right text-stone-700 tabular-nums">
                           {r.averageDays !== null ? r.averageDays.toFixed(0) : '—'}
@@ -667,11 +723,13 @@ export default async function StatsPage({
           <div className="grid gap-6 lg:grid-cols-2">
             <Leaderboard
               title="Best picker"
-              subtitle="Average rating of the books each person picked."
+              subtitle="Average rating of the books each person picked. Hover or tap a row to see them."
               rows={pickers.map((x) => ({
                 profile: x.profile,
                 averageRating: x.averageRating,
                 detail: `${x.bookCount} ${x.bookCount === 1 ? 'pick' : 'picks'}`,
+                books: booksPickedBy(x.profile.id),
+                booksTitle: `${x.profile.display_name}’s picks`,
               }))}
             />
             <Leaderboard
@@ -688,16 +746,22 @@ export default async function StatsPage({
           <div className="grid gap-6 lg:grid-cols-2">
             <section className="card p-5 sm:p-6">
               <h2 className="section-title">Genres</h2>
-              <ul className="mt-4 space-y-2.5">
+              <p className="text-sm text-stone-500">Hover or tap a genre to see the books.</p>
+              <ul className="mt-4 space-y-1">
                 {genres.map((g, i) => (
-                  <li
+                  <CoverPopover
+                    as="li"
                     key={g.genre}
-                    className="grid grid-cols-[minmax(0,8rem)_1fr_1.5rem] items-center gap-3 text-sm"
+                    books={booksInGenre(g.genre)}
+                    title={g.genre}
+                    className="group/genre grid grid-cols-[minmax(0,9.5rem)_1fr_1.5rem] items-center gap-3 rounded-xl py-1 text-sm"
                   >
-                    <span className="truncate text-stone-700">{g.genre}</span>
+                    <span className="truncate text-stone-700 group-hover/genre:text-ink group-data-open/genre:font-bold group-data-open/genre:text-ink">
+                      {g.genre}
+                    </span>
                     <span className="bar h-3">
                       <span
-                        className="grow-x block h-full rounded-full bg-sky-300"
+                        className="grow-x block h-full rounded-full bg-sky-300 group-hover/genre:bg-sky-400 group-data-open/genre:bg-sky-400"
                         style={{
                           width: `${(g.count / maxGenreCount) * 100}%`,
                           animationDelay: `${i * 60}ms`,
@@ -707,7 +771,7 @@ export default async function StatsPage({
                     <span className="text-right font-semibold text-stone-900 tabular-nums">
                       {g.count}
                     </span>
-                  </li>
+                  </CoverPopover>
                 ))}
               </ul>
             </section>
