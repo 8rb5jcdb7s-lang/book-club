@@ -10,6 +10,8 @@ import Avatar from '@/components/Avatar'
 import BookCover from '@/components/BookCover'
 import FinishLogger from '@/components/FinishLogger'
 import NotesList from '@/components/NotesList'
+import Synopsis from '@/components/Synopsis'
+import { cleanSynopsis } from '@/lib/synopsis'
 import { summarizeReactions, type ReactionRow } from '@/lib/reactions'
 import PickerSelect from '@/components/PickerSelect'
 import QuoteList from '@/components/QuoteList'
@@ -86,6 +88,8 @@ export default async function BookDetailPage({
   const pace = historicalPace(book)
 
   const notes = ratingsNotes ?? []
+  // Tidied on the way out too, so older saved synopses lose their link lists.
+  const synopsis = cleanSynopsis(book.synopsis)
   const memberNames = new Map((members ?? []).map((m) => [m.id, m.display_name]))
   const reactions = reactionRows as ReactionRow[] | null
   const noteReactions = reactions && summarizeReactions(reactions, 'note_id', user?.id ?? null, memberNames)
@@ -224,16 +228,7 @@ export default async function BookDetailPage({
             </div>
           )}
 
-          {book.synopsis && (
-            <details className="group text-sm text-stone-600" open={book.synopsis.length < 400}>
-              <summary className="cursor-pointer font-medium text-stone-700 select-none hover:text-stone-900">
-                Synopsis
-              </summary>
-              <p className="mt-2 max-w-prose leading-relaxed whitespace-pre-line">
-                {book.synopsis}
-              </p>
-            </details>
-          )}
+          {synopsis && <Synopsis text={synopsis} />}
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
             {book.status === 'queued' && (

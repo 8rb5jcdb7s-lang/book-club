@@ -1,5 +1,6 @@
 import { bestCover } from './covers'
 import { chooseGenre } from './genres'
+import { cleanSynopsis } from './synopsis'
 
 export type BookLookupResult = {
   title: string | null
@@ -32,26 +33,38 @@ type OpenLibraryEditionsResponse = {
   entries?: OpenLibraryEdition[]
 }
 
-type AppleBook = { trackName?: string; artistName?: string; genres?: string[] }
+type AppleBook = { trackName?: string; artistName?: string; genres?: string[]; description?: string }
 
-/** Apple Books' genres for a book (most specific first), if it can be found. */
-async function getAppleGenres(title: string, author: string | null): Promise<string[]> {
+/**
+ * What Apple Books knows about a book, if it can be found: its genres (most
+ * specific first) and the publisher's description.
+ */
+async function getAppleBook(
+  title: string,
+  author: string | null
+): Promise<{ genres: string[]; description: string | null }> {
   const term = encodeURIComponent(`${title} ${author ?? ''}`.trim())
   const res = await fetch(
     `https://itunes.apple.com/search?term=${term}&entity=ebook&limit=8&country=us`
   )
-  if (!res.ok) return []
+  if (!res.ok) return { genres: [], description: null }
   const data: { results?: AppleBook[] } = await res.json()
 
   const simplify = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
   const wantedTitle = simplify(title.replace(/[:(].*$/, ''))
   const lastName = simplify(author ?? '').split(' ').pop()
-  const match = (data.results ?? []).find(
+  const matches = (data.results ?? []).filter(
     (r) =>
       simplify(r.trackName ?? '').startsWith(wantedTitle) &&
       (!lastName || simplify(r.artistName ?? '').includes(lastName))
   )
-  return match?.genres ?? []
+  // Several editions usually match; take the fullest blurb that isn't an essay.
+  const description =
+    matches
+      .map((r) => cleanSynopsis(r.description))
+      .filter((d): d is string => d !== null && d.length >= 150 && d.length <= 2500)
+      .sort((a, b) => b.length - a.length)[0] ?? null
+  return { genres: matches[0]?.genres ?? [], description }
 }
 
 async function getEditions(workKey: string): Promise<OpenLibraryEdition[]> {
@@ -104,9 +117,7 @@ async function getSynopsis(workKey: string): Promise<string | null> {
   const text = typeof description === 'string' ? description : description.value
   if (!text) return null
 
-  // Strip Open Library's "([source][id])" attribution suffixes some
-  // descriptions end with.
-  return text.replace(/\s*\(source:.*?\)\s*$/i, '').trim()
+  return cleanSynopsis(text)
 }
 
 /** One candidate from a title search, enough to tell editions of an idea apart. */
@@ -337,7 +348,7 @@ async function getSubjects(workKey: string): Promise<string[]> {
 
 /** Fills in everything else about a book someone picked from the search. */
 export async function bookDetails(match: BookMatch): Promise<BookLookupResult> {
-  const [editions, synopsis, subjects, appleCover, appleGenres] = await Promise.all([
+  const [editions, openLibrarySynopsis, subjects, appleCover, apple] = await Promise.all([
     getEditions(match.key).catch(() => []),
     getSynopsis(match.key).catch(() => null),
     getSubjects(match.key).catch(() => []),
@@ -345,7 +356,7 @@ export async function bookDetails(match: BookMatch): Promise<BookLookupResult> {
     // the large Open Library image.
     bestCover(match.title, match.author).catch(() => null),
     // Without Apple's genres, the genre is worked out from the subjects alone.
-    getAppleGenres(match.title, match.author).catch(() => []),
+    getAppleBook(match.title, match.author).catch(() => ({ genres: [], description: null })),
   ])
   const { goodreadsId, amazonAsin } = getEditionLinks(editions)
 
@@ -354,7 +365,7 @@ export async function bookDetails(match: BookMatch): Promise<BookLookupResult> {
     author: match.author,
     pageCount: match.pageCount,
     genre: chooseGenre({
-      appleGenres,
+      appleGenres: apple.genres,
       subjects,
       firstPublishYear: match.year,
     }),
@@ -362,7 +373,8 @@ export async function bookDetails(match: BookMatch): Promise<BookLookupResult> {
       appleCover ??
       (match.coverId ? `https://covers.openlibrary.org/b/id/${match.coverId}-L.jpg` : null),
     openLibraryId: match.key,
-    synopsis,
+    // The publisher's blurb reads better than Open Library's notes, when there is one.
+    synopsis: apple.description ?? openLibrarySynopsis,
     goodreadsId,
     amazonAsin,
     publishYear: match.year,
