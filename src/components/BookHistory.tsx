@@ -4,7 +4,6 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import Avatar from '@/components/Avatar'
 import BookCover from '@/components/BookCover'
-import HoverPeek from '@/components/HoverPeek'
 import ScoreBadge from '@/components/ScoreBadge'
 import { formatDate } from '@/lib/dates'
 import type { Book } from '@/lib/types'
@@ -310,13 +309,13 @@ export default function BookHistory({ rows }: { rows: HistoryRow[] }) {
               view === 'table' ? 'md:hidden' : ''
             }`}
           >
-            {visible.map((row, index) => {
+            {visible.map((row) => {
               const { book, averageRating, breakdown, needsMyRating } = row
               return (
                 <li key={book.id}>
                   <Link
                     href={`/books/${book.id}`}
-                    className="group/shelf relative block transition-transform hover:z-30 hover:-translate-y-1"
+                    className="relative block transition-transform hover:-translate-y-1"
                   >
                     <BookCover
                       coverUrl={book.cover_url}
@@ -346,17 +345,6 @@ export default function BookHistory({ rows }: { rows: HistoryRow[] }) {
                         </span>
                       </>
                     )}
-                    <HoverPeek
-                      title={book.title}
-                      author={book.author}
-                      facts={[
-                        book.picker ? `Picked by ${book.picker.display_name}` : '',
-                        book.page_count ? `${book.page_count.toLocaleString()} pages` : '',
-                        book.genre ?? '',
-                      ].filter(Boolean)}
-                      synopsis={book.synopsis}
-                      flip={index % 6 >= 4}
-                    />
                     {book.picker && (
                       <span className="absolute -bottom-2.5 -left-1 sm:-left-2">
                         <Avatar
