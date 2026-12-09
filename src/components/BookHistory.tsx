@@ -154,6 +154,7 @@ export default function BookHistory({ rows }: { rows: HistoryRow[] }) {
                     title={book.title}
                     author={book.author}
                     className="aspect-[2/3] w-full"
+                    transitionName={`cover-${book.id}`}
                   />
                   {averageRating !== null && (
                     <span className="absolute -top-2.5 -right-1 rounded-full sm:-right-2">

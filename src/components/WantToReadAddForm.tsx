@@ -6,6 +6,8 @@ import { addBookToList } from '@/lib/actions/books'
 import type { BookMatch } from '@/lib/bookApi'
 
 /** Search for a book, pick the right one from the list, and it's added. */
+import { toast } from '@/lib/toast'
+
 export default function WantToReadAddForm() {
   const [title, setTitle] = useState('')
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null)
@@ -23,6 +25,7 @@ export default function WantToReadAddForm() {
       }
       setMessage({ text: `Added “${match?.title ?? typed}” to the list.`, isError: false })
       setTitle('')
+      toast(`Added “${match?.title ?? typed}”`)
     })
   }
 

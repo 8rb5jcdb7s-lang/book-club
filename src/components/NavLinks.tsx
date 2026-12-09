@@ -16,7 +16,7 @@ export default function NavLinks() {
   return (
     <nav
       aria-label="Main"
-      className="order-3 no-scrollbar -mx-1 flex w-full items-center gap-1 overflow-x-auto px-1 pb-1 sm:order-none sm:mx-0 sm:w-auto"
+      className="hidden items-center gap-1 sm:flex"
     >
       {links.map((link) => {
         const isActive =

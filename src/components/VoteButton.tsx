@@ -2,6 +2,7 @@
 
 import { useOptimistic, useState, useTransition } from 'react'
 import { setVote } from '@/lib/actions/votes'
+import { toast } from '@/lib/toast'
 
 /** Thumbs-up toggle for a book on the Want to Read list. */
 export default function VoteButton({
@@ -14,7 +15,7 @@ export default function VoteButton({
   /** Everyone who has voted for the book, the viewer included. */
   voterNames: string[]
 }) {
-  const [isPending, startTransition] = useTransition()
+  const [, startTransition] = useTransition()
   const [failed, setFailed] = useState(false)
   const [optimisticVoted, setOptimisticVoted] = useOptimistic(voted)
 
@@ -27,7 +28,10 @@ export default function VoteButton({
     startTransition(async () => {
       setOptimisticVoted(next)
       const result = await setVote(bookId, next)
-      if (result?.error) setFailed(true)
+      if (result?.error) {
+        setFailed(true)
+        toast('Couldn’t save your vote. Try again.', 'error')
+      }
     })
   }
 
@@ -37,7 +41,6 @@ export default function VoteButton({
     <button
       type="button"
       onClick={toggle}
-      disabled={isPending}
       aria-pressed={optimisticVoted}
       aria-label={optimisticVoted ? 'Remove your vote' : 'Vote for this book'}
       title={failed ? "Couldn't save your vote. Try again." : who}

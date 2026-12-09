@@ -1,0 +1,51 @@
+// Quick checks of the rules that are easy to break without noticing.
+// Run with: npm test
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { reminderDue } from '../src/lib/reminders.ts'
+import { sizedCoverUrl } from '../src/lib/covers.ts'
+import { DEFAULT_MUTED, isPushKind, mutedKinds } from '../src/lib/pushKinds.ts'
+import { singleEmoji } from '../src/lib/reactions.ts'
+
+test('deadline reminders fire a week before, a day before and on the day', () => {
+  assert.deepEqual(reminderDue('2026-01-01', '2026-02-01', '2026-01-25'), { kind: 'week_left', daysLeft: 7 })
+  assert.deepEqual(reminderDue('2026-01-01', '2026-02-01', '2026-01-31'), { kind: 'day_left', daysLeft: 1 })
+  assert.deepEqual(reminderDue('2026-01-01', '2026-02-01', '2026-02-01'), { kind: 'due_today', daysLeft: 0 })
+})
+
+test('no reminders mid-way, after the date, or without a date', () => {
+  assert.equal(reminderDue('2026-01-01', '2026-02-01', '2026-01-10'), null)
+  assert.equal(reminderDue('2026-01-01', '2026-02-01', '2026-02-02'), null)
+  assert.equal(reminderDue('2026-01-01', null, '2026-01-10'), null)
+})
+
+test('the week reminder is skipped on short reads', () => {
+  assert.equal(reminderDue('2026-01-01', '2026-01-10', '2026-01-03'), null)
+})
+
+test('Apple covers are resized and converted; others are left alone', () => {
+  const apple = 'https://is1-ssl.mzstatic.com/image/thumb/Publication116/v4/aa/bb/cover.jpg/600x600bb.jpg'
+  assert.equal(
+    sizedCoverUrl(apple, 'md'),
+    'https://is1-ssl.mzstatic.com/image/thumb/Publication116/v4/aa/bb/cover.jpg/400x400bb.webp'
+  )
+  assert.match(sizedCoverUrl(apple, 'lg'), /\/800x800bb\.webp$/)
+  const other = 'https://m.media-amazon.com/images/I/abc.jpg'
+  assert.equal(sizedCoverUrl(other, 'md'), other)
+  assert.equal(
+    sizedCoverUrl('https://covers.openlibrary.org/b/id/123-M.jpg', 'sm'),
+    'https://covers.openlibrary.org/b/id/123-L.jpg'
+  )
+})
+
+test('replies and reactions start muted until a member chooses', () => {
+  assert.deepEqual(mutedKinds(undefined), DEFAULT_MUTED)
+  assert.deepEqual(mutedKinds([]), [])
+  assert.ok(DEFAULT_MUTED.includes('replies'))
+  assert.ok(isPushKind('book') && !isPushKind('ratings'))
+})
+
+test('only a single emoji counts as a reaction', () => {
+  assert.equal(singleEmoji('🔥'), '🔥')
+  assert.equal(singleEmoji('hello'), null)
+})

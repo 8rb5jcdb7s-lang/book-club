@@ -257,6 +257,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
             title={current.title}
             author={current.author}
             className="aspect-[2/3] w-12 shrink-0"
+            size="sm"
           />
           <div className="min-w-0">
             <p className="eyebrow text-accent">Right now</p>
@@ -376,6 +377,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                     title={take.book.title}
                     author={take.book.author}
                     className="aspect-[2/3] w-11 shrink-0"
+            size="sm"
                   />
                   <div className="min-w-0">
                     <p className="line-clamp-2 font-serif text-lg leading-snug font-semibold text-ink group-hover:underline">
@@ -587,6 +589,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                     title={r.book.title}
                     author={r.book.author}
                     className="aspect-[2/3] w-8 shrink-0"
+            size="sm"
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-serif font-semibold text-ink group-hover:underline">

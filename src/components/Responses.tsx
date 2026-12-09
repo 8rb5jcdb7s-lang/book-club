@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import Avatar from '@/components/Avatar'
 import ReactionBar from '@/components/ReactionBar'
+import { toast } from '@/lib/toast'
 import { addReply, deleteReply } from '@/lib/actions/reactions'
 import type { ReactionSummary, ReactionTarget, Reply } from '@/lib/reactions'
 
@@ -47,6 +48,7 @@ export default function Responses({
       if (result?.error) return setError(result.error)
       setText('')
       setWriting(false)
+      toast('Reply posted')
     })
   }
 

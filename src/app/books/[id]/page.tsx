@@ -154,6 +154,8 @@ export default async function BookDetailPage({
           title={book.title}
           author={book.author}
           className="mx-auto aspect-[2/3] w-40 shrink-0 self-start sm:mx-0 sm:w-44"
+          size="lg"
+          transitionName={`cover-${book.id}`}
         />
         <div className="min-w-0 flex-1 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">

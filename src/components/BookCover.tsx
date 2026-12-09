@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { sharperCoverUrl } from '@/lib/covers'
+import { useState, ViewTransition } from 'react'
+import { sharperCoverUrl, sizedCoverUrl, type CoverSize } from '@/lib/covers'
 
 // Every cover is shown in the same 2:3 shape. Images close to that shape fill it; anything squarer or taller is
 // shown whole over a blurred copy of itself, so nothing gets cropped.
@@ -63,23 +63,32 @@ export default function BookCover({
   title,
   author,
   className = '',
+  size = 'md',
+  transitionName,
 }: {
   coverUrl: string | null
   title: string
   author: string | null
   className?: string
+  /** How big it's shown: a small thumbnail, a shelf cover, or the large one. */
+  size?: CoverSize
+  /** Give the same name on two pages and the cover glides between them. */
+  transitionName?: string
 }) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const [failed, setFailed] = useState<string[]>([])
   const [oddShape, setOddShape] = useState(false)
 
-  const src = coverUrl ? sharperCoverUrl(coverUrl) : null
-  const broken = src !== null && failedUrl === src
+  // Ask for a right-sized copy; if that one won't load, fall back to the original.
+  const sized = coverUrl ? sizedCoverUrl(coverUrl, size) : null
+  const original = coverUrl ? sharperCoverUrl(coverUrl) : null
+  const src = [sized, original].find((url) => url !== null && !failed.includes(url)) ?? null
+  const fail = (url: string) => setFailed((urls) => (urls.includes(url) ? urls : [...urls, url]))
 
-  return (
+  const cover = (
     <div className={`relative [container-type:inline-size] ${className}`}>
       <span className="absolute inset-0 block rounded-[9%/6%] border-2 border-ink bg-white p-[2.2cqw] shadow-[2.4cqw_3.2cqw_0_0_var(--color-ink)]">
         <span className="relative block h-full w-full overflow-hidden rounded-[6.5%/4.3%] bg-stone-200">
-          {src && !broken ? (
+          {src ? (
             <>
               {oddShape && (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -95,12 +104,14 @@ export default function BookCover({
                 key={src}
                 src={src}
                 alt={`Cover of ${title}`}
-                onError={() => setFailedUrl(src)}
+                loading="lazy"
+                decoding="async"
+                onError={() => fail(src)}
                 onLoad={(e) => {
                   const { naturalWidth, naturalHeight } = e.currentTarget
                   // Open Library answers with a 1×1 blank image when it has no cover.
                   if (naturalWidth <= 1) {
-                    setFailedUrl(src)
+                    fail(src)
                     return
                   }
                   setOddShape(
@@ -116,5 +127,13 @@ export default function BookCover({
         </span>
       </span>
     </div>
+  )
+
+  return transitionName ? (
+    <ViewTransition name={transitionName} share="cover-morph">
+      {cover}
+    </ViewTransition>
+  ) : (
+    cover
   )
 }

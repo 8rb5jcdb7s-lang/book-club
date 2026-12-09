@@ -1,8 +1,9 @@
 'use client'
 
-import { startTransition, useActionState, useState } from 'react'
+import { startTransition, useActionState, useEffect, useState } from 'react'
 import { upsertRatingNote, type RatingFormState } from '@/lib/actions/ratings'
 import ScoreSlider from '@/components/ScoreSlider'
+import { toast } from '@/lib/toast'
 
 export default function RatingInput({
   bookId,
@@ -23,6 +24,12 @@ export default function RatingInput({
   const [notes, setNotes] = useState(initialNotes ?? '')
   const [didNotFinish, setDidNotFinish] = useState(initialDidNotFinish)
   const [dirty, setDirty] = useState(false)
+
+  // Say so the moment the server answers, wherever the page is scrolled to.
+  useEffect(() => {
+    if (state?.saved) toast('Saved')
+    else if (state?.error) toast(state.error, 'error')
+  }, [state])
 
   return (
     <form

@@ -74,6 +74,7 @@ function Award({
         title={book.title}
         author={book.author}
         className="h-24 w-16 shrink-0"
+            size="sm"
       />
       <div className="min-w-0">
         <p className="eyebrow text-accent">{label}</p>

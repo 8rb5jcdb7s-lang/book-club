@@ -156,3 +156,23 @@ export function sharperCoverUrl(url: string): string {
     '$1-L.jpg'
   )
 }
+
+export type CoverSize = 'sm' | 'md' | 'lg'
+
+// The longest side, in pixels, to ask for: enough for a small thumbnail, a
+// shelf of covers, and the big one on a book's own page (all at phone-screen
+// sharpness).
+const SIZE_PX: Record<CoverSize, number> = { sm: 200, md: 400, lg: 800 }
+
+/**
+ * The same cover at a size that suits where it's shown. Apple's image server
+ * resizes (and converts to the much smaller WebP format) on request; other
+ * sources are returned as they are.
+ */
+export function sizedCoverUrl(url: string, size: CoverSize): string {
+  const px = SIZE_PX[size]
+  if (/^https:\/\/[a-z0-9-]+\.mzstatic\.com\//i.test(url)) {
+    return url.replace(/\/\d+x\d+bb\.(?:jpe?g|png|webp)$/i, `/${px}x${px}bb.webp`)
+  }
+  return sharperCoverUrl(url)
+}

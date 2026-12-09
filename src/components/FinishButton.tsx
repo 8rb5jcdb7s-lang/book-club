@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useOptimistic, useState, useTransition } from 'react'
 import { markFinished, unmarkFinished } from '@/lib/actions/finishes'
+import { toast } from '@/lib/toast'
 
 const CONFETTI_COLORS = ['#f59e0b', '#10b981', '#ef4444', '#3b82f6', '#a855f7', '#1c1917']
 
@@ -24,20 +25,31 @@ function makeConfetti(): Piece[] {
 /** Per-member "I've finished reading" toggle for the current book. */
 export default function FinishButton({
   bookId,
-  isFinished,
+  isFinished: saved,
 }: {
   bookId: string
   isFinished: boolean
 }) {
   const [isPending, startTransition] = useTransition()
   const [confetti, setConfetti] = useState<Piece[]>([])
+  // Flip straight away; the server catches up in the background.
+  const [isFinished, setOptimistic] = useOptimistic(saved)
 
   function handleClick() {
     if (!isFinished && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setConfetti(makeConfetti())
       setTimeout(() => setConfetti([]), 900)
     }
-    startTransition(() => (isFinished ? unmarkFinished(bookId) : markFinished(bookId)))
+    const next = !isFinished
+    startTransition(async () => {
+      setOptimistic(next)
+      try {
+        await (next ? markFinished(bookId) : unmarkFinished(bookId))
+        toast(next ? 'Finished! The club has been told' : 'Marked as still reading')
+      } catch {
+        toast('Couldn’t save that. Try again.', 'error')
+      }
+    })
   }
 
   return (
@@ -54,7 +66,7 @@ export default function FinishButton({
             : 'btn-primary'
         }`}
       >
-        {isPending ? 'Updating…' : isFinished ? '✓ You’ve finished' : 'I finished it!'}
+        {isFinished ? '✓ You’ve finished' : 'I finished it!'}
       </button>
       <span className="pointer-events-none absolute top-1/2 left-1/2" aria-hidden="true">
         {confetti.map((piece) => (
