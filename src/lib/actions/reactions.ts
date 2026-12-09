@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { notifyReaction, notifyReply } from '@/lib/notifications'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/user'
 import { singleEmoji, storedForms, type ReactionTarget } from '@/lib/reactions'
 
 type Result = { error?: string } | undefined
@@ -22,7 +23,7 @@ export async function setReaction(target: ReactionTarget, emoji: string, on: boo
 
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user) return { error: 'Not signed in.' }
 
   const { column, id } = where(target)
@@ -57,7 +58,7 @@ export async function addReply(target: ReactionTarget, body: string): Promise<Re
 
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user) return { error: 'Not signed in.' }
 
   const { column, id } = where(target)
@@ -76,7 +77,7 @@ export async function deleteReply(replyId: string): Promise<Result> {
   const supabase = await createClient()
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user) return { error: 'Not signed in.' }
 
   const { error } = await supabase.from('comments').delete().eq('id', replyId).eq('user_id', user.id)

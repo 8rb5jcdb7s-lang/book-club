@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/user'
 import { formatDate, todayStr } from '@/lib/dates'
 import { daysTaken, daysToFinish, historicalPace } from '@/lib/pace'
 import { amazonUrl, goodreadsUrl } from '@/lib/bookLinks'
@@ -47,7 +48,7 @@ export default async function BookDetailPage({
     { data: reactionRows },
     { data: commentRows },
   ] = await Promise.all([
-    supabase.auth.getUser(),
+    getSessionUser(supabase),
     supabase
       .from('books')
       .select('*, picker:profiles!picked_by(display_name, avatar_url)')

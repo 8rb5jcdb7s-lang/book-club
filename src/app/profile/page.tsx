@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/user'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { logout } from '@/app/logout/actions'
 import { CLUB_TIME_ZONE } from '@/lib/dates'
@@ -37,7 +38,7 @@ export default async function ProfilePage({
   const supabase = await createClient()
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user) redirect('/login')
 
   const { data: profile } = await supabase

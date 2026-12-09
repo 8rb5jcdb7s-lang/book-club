@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/user'
 import { pickQueue, recentPicks } from '@/lib/picks'
 import { topRated } from '@/lib/stats'
 import BookCover from '@/components/BookCover'
@@ -36,20 +37,28 @@ export default async function DashboardPage() {
       .eq('status', 'queued')
       .order('created_at', { ascending: false }),
     supabase.from('ratings_notes').select('book_id, user_id, rating, did_not_finish'),
-    supabase.auth.getUser(),
+    getSessionUser(supabase),
   ])
 
-  let finishers: Finisher[] = []
-  if (book) {
-    const { data } = await supabase
-      .from('book_finishes')
-      .select('user_id, finished_at, profile:profiles!user_id(display_name, avatar_url)')
-      .eq('book_id', book.id)
-    finishers = (data as unknown as Finisher[]) ?? []
-  }
-
-  // The home strip shows the most-wanted books first (newest breaks a tie).
-  const { data: votes } = await supabase.from('book_votes').select('book_id')
+  // One more round of queries, all at once.
+  const [{ data: finishRows }, { data: votes }, { data: lastFinished }] = await Promise.all([
+    book
+      ? supabase
+          .from('book_finishes')
+          .select('user_id, finished_at, profile:profiles!user_id(display_name, avatar_url)')
+          .eq('book_id', book.id)
+      : Promise.resolve({ data: null }),
+    // The home strip shows the most-wanted books first (newest breaks a tie).
+    supabase.from('book_votes').select('book_id'),
+    supabase
+      .from('books')
+      .select('id, title')
+      .eq('status', 'finished')
+      .order('date_finished', { ascending: false, nullsFirst: false })
+      .limit(1)
+      .maybeSingle(),
+  ])
+  const finishers = (finishRows as unknown as Finisher[] | null) ?? []
   const voteCount = new Map<string, number>()
   for (const v of votes ?? []) voteCount.set(v.book_id, (voteCount.get(v.book_id) ?? 0) + 1)
   const queuedBooks = [...(queued ?? [])].sort(
@@ -64,24 +73,12 @@ export default async function DashboardPage() {
 
   // Nudge: has this member rated the book the club finished most recently?
   let unratedBook: { id: string; title: string } | null = null
-  if (user) {
-    const { data: lastFinished } = await supabase
-      .from('books')
-      .select('id, title')
-      .eq('status', 'finished')
-      .order('date_finished', { ascending: false, nullsFirst: false })
-      .limit(1)
-      .maybeSingle()
-    if (lastFinished) {
-      const { data: myRating } = await supabase
-        .from('ratings_notes')
-        .select('*')
-        .eq('book_id', lastFinished.id)
-        .eq('user_id', user.id)
-        .maybeSingle()
-      if (!myRating || (myRating.rating === null && !myRating.did_not_finish)) {
-        unratedBook = lastFinished
-      }
+  if (user && lastFinished) {
+    const myRating = (allRatings ?? []).find(
+      (r) => r.book_id === lastFinished.id && r.user_id === user.id
+    )
+    if (!myRating || (myRating.rating === null && !myRating.did_not_finish)) {
+      unratedBook = lastFinished
     }
   }
 

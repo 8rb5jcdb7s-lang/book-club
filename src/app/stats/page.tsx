@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/user'
 import Avatar from '@/components/Avatar'
 import BookCover from '@/components/BookCover'
 import CountUp from '@/components/CountUp'
@@ -277,7 +278,7 @@ export default async function StatsPage({
       supabase.from('book_finishes').select('*'),
       // Missing (null) until the reactions migration has been run.
       supabase.from('reactions').select('note_id, quote_id, user_id, emoji'),
-      supabase.auth.getUser(),
+      getSessionUser(supabase),
     ])
 
   const allBooks = books ?? []

@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { getSessionUser } from '@/lib/supabase/user'
 
 // /api/keep-alive is called by Vercel Cron (no session) to stop Supabase pausing.
 const PUBLIC_PATHS = ['/login', '/auth/callback', '/api/keep-alive']
@@ -37,9 +38,11 @@ export async function proxy(request: NextRequest) {
     }
   )
 
+  // Checked locally against the project's public keys (and refreshed when it
+  // has expired), so most requests don't need a round trip to Supabase here.
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
 
   if (!user && !isPublicPath) {
     const url = request.nextUrl.clone()

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/user'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { pushConfigured, sendPush } from '@/lib/push'
 import { isPushKind } from '@/lib/pushKinds'
@@ -30,7 +31,7 @@ export async function savePushSubscription(sub: {
   const supabase = await createClient()
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user) return { error: 'Not signed in.' }
 
   // A phone that someone else was signed in on hands over its address.
@@ -49,7 +50,7 @@ export async function removePushSubscription(endpoint: string): Promise<Result> 
   const supabase = await createClient()
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user) return { error: 'Not signed in.' }
 
   const { error } = await supabase
@@ -66,7 +67,7 @@ export async function setPushMuted(kinds: string[]): Promise<Result> {
   const supabase = await createClient()
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user) return { error: 'Not signed in.' }
 
   const { error } = await supabase
@@ -86,7 +87,7 @@ export async function sendTestPush(): Promise<TestPushResult> {
   const supabase = await createClient()
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user) return { ok: false, message: 'Not signed in.' }
 
   const admin = createAdminClient()

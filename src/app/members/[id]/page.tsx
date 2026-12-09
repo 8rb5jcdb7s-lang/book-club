@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/user'
 import Avatar from '@/components/Avatar'
 import BookCover from '@/components/BookCover'
 import CountUp from '@/components/CountUp'
@@ -58,7 +59,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
     supabase.from('book_finishes').select('*'),
     // Missing until the votes migration has been run; the page copes without it.
     supabase.from('book_votes').select('book_id, user_id'),
-    supabase.auth.getUser(),
+    getSessionUser(supabase),
   ])
 
   const members = (profiles as Profile[] | null) ?? []

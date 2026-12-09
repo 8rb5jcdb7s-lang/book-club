@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/user'
 import { logout } from '@/app/logout/actions'
 import Avatar from '@/components/Avatar'
 import NavLinks from '@/components/NavLinks'
@@ -8,7 +9,7 @@ export default async function Nav() {
   const supabase = await createClient()
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
 
   if (!user) return null
 

@@ -10,6 +10,7 @@ import WantToReadAddForm from '@/components/WantToReadAddForm'
 import { deleteBook } from '@/lib/actions/books'
 import { pickQueue } from '@/lib/picks'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/user'
 
 export const metadata: Metadata = { title: 'Want to Read' }
 
@@ -36,7 +37,7 @@ export default async function WantToReadPage() {
       .select('id, title, status, picked_by, date_started, date_finished, created_at')
       .in('status', ['reading', 'finished']),
     supabase.from('book_votes').select('book_id, user_id'),
-    supabase.auth.getUser(),
+    getSessionUser(supabase),
   ])
 
   // Voting needs the book_votes table (a one-time migration). Until it

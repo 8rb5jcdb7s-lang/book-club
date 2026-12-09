@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/user'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { renderSampleEmail } from '@/lib/notifications'
@@ -17,7 +18,7 @@ export async function updateDisplayName(
 
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user) return { error: 'Not signed in.' }
 
   const displayName = String(formData.get('display_name') ?? '').trim()
@@ -43,7 +44,7 @@ export async function updateBio(
 
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user) return { error: 'Not signed in.' }
 
   const bio = String(formData.get('bio') ?? '').replace(/\s+/g, ' ').trim()
@@ -73,7 +74,7 @@ export async function setAvatarUrl(url: string | null): Promise<ProfileFormState
 
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user) return { error: 'Not signed in.' }
 
   const { error } = await supabase.from('profiles').update({ avatar_url: url }).eq('id', user.id)
@@ -106,7 +107,7 @@ export async function setEmailNotifications(enabled: boolean): Promise<ProfileFo
 
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user) return { error: 'Not signed in.' }
 
   const { error } = await supabase
@@ -136,7 +137,7 @@ export async function sendTestEmail(): Promise<TestEmailResult> {
   const supabase = await createClient()
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user?.email) return { ok: false, message: 'Not signed in.' }
 
   if (!emailConfigured()) {

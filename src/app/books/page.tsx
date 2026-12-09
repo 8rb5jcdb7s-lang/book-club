@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/user'
 import BookHistory, { type HistoryRow } from '@/components/BookHistory'
 import { daysTaken, historicalPace } from '@/lib/pace'
 
@@ -24,7 +25,7 @@ export default async function BooksPage() {
     supabase
       .from('ratings_notes')
       .select('*, profile:profiles!user_id(display_name)'),
-    supabase.auth.getUser(),
+    getSessionUser(supabase),
   ])
 
   // Books the signed-in member has settled: given a score or marked "did not finish".

@@ -25,6 +25,8 @@ export default function NavLinks() {
           <Link
             key={link.href}
             href={link.href}
+            // Load the whole tab ahead of time so switching is instant.
+            prefetch
             aria-current={isActive ? 'page' : undefined}
             className={`rounded-full border-2 px-3 py-1 text-sm font-extrabold whitespace-nowrap transition-colors ${
               isActive

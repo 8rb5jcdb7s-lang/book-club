@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/user'
 
 /** Adds or removes the signed-in member's thumbs-up on a want-to-read book. */
 export async function setVote(bookId: string, voted: boolean): Promise<{ error?: string } | undefined> {
@@ -9,7 +10,7 @@ export async function setVote(bookId: string, voted: boolean): Promise<{ error?:
 
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user) return { error: 'Not signed in.' }
 
   const { error } = voted

@@ -5,6 +5,7 @@ import { after } from 'next/server'
 import { notifyFinished } from '@/lib/notifications'
 import { getSiteUrl } from '@/lib/siteUrl'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/user'
 import { timestampOn, todayStr } from '@/lib/dates'
 
 export async function markFinished(bookId: string) {
@@ -12,7 +13,7 @@ export async function markFinished(bookId: string) {
 
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user) return
 
   const { error } = await supabase
@@ -34,7 +35,7 @@ export async function unmarkFinished(bookId: string) {
 
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user) return
 
   await supabase
@@ -59,7 +60,7 @@ export async function logFinishOn(
 
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user) return { error: 'Not signed in.' }
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: 'Pick the day you finished.' }

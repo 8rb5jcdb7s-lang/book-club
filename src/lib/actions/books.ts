@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/user'
 import { bookDetails, type BookMatch } from '@/lib/bookApi'
 import { todayStr } from '@/lib/dates'
 import { notifyBookStarted } from '@/lib/notifications'
@@ -98,7 +99,7 @@ async function announceBookStarted(supabase: Supabase, bookId: string) {
       data: { user },
     },
     siteUrl,
-  ] = await Promise.all([supabase.auth.getUser(), getSiteUrl()])
+  ] = await Promise.all([getSessionUser(supabase), getSiteUrl()])
   after(() => notifyBookStarted(bookId, user?.id ?? null, siteUrl).catch(console.error))
 }
 
@@ -194,7 +195,7 @@ export async function addBookToList(input: {
 
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user) return { error: 'You must be signed in.' }
 
   // Failing to fetch the extras shouldn't stop the book being added.

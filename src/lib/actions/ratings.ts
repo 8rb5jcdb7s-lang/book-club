@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/user'
 
 export type RatingFormState = { error?: string; saved?: boolean } | undefined
 
@@ -13,7 +14,7 @@ export async function upsertRatingNote(
 
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await getSessionUser(supabase)
   if (!user) return { error: 'Not signed in.' }
 
   const bookId = formData.get('book_id') as string
