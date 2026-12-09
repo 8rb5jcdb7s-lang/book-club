@@ -42,3 +42,4 @@ next-env.d.ts
 
 # local backup of cover addresses
 /cover-backup-*.json
+/genre-backup-*.json

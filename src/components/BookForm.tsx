@@ -1,5 +1,6 @@
 'use client'
 
+import { GENRES } from '@/lib/genres'
 import { useActionState, useState } from 'react'
 import Link from 'next/link'
 import { createBook, updateBook, type BookFormState } from '@/lib/actions/books'
@@ -165,8 +166,14 @@ export default function BookForm({
                   name="genre"
                   value={genre}
                   onChange={(e) => setGenre(e.target.value)}
+                  list="genre-options"
                   className="input"
                 />
+                <datalist id="genre-options">
+                  {GENRES.map((g) => (
+                    <option key={g} value={g} />
+                  ))}
+                </datalist>
               </div>
             </div>
           </div>

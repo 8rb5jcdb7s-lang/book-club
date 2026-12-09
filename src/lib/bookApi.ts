@@ -1,4 +1,5 @@
 import { bestCover } from './covers'
+import { chooseGenre } from './genres'
 
 export type BookLookupResult = {
   title: string | null
@@ -17,6 +18,7 @@ type OpenLibraryDoc = {
   author_name?: string[]
   number_of_pages_median?: number
   subject?: string[]
+  first_publish_year?: number
   cover_i?: number
   key?: string
 }
@@ -35,55 +37,26 @@ type OpenLibraryEditionsResponse = {
   entries?: OpenLibraryEdition[]
 }
 
-// Ordered most-specific-first so e.g. "Science Fiction" wins over generic "Fiction"
-// when a book's subject list contains both.
-const GENRE_WHITELIST = [
-  'Science Fiction',
-  'Fantasy',
-  'Mystery',
-  'Thriller',
-  'Horror',
-  'Romance',
-  'Historical Fiction',
-  'Biography',
-  'Memoir',
-  'Poetry',
-  'Young Adult',
-  'Graphic Novel',
-  'Short Stories',
-  'Drama',
-  'Adventure',
-  'Crime',
-  'Dystopia',
-  'Self-Help',
-  'Philosophy',
-  'Psychology',
-  'History',
-  'Humor',
-  'Classic',
-  'Fiction',
-  'Nonfiction',
-]
+type AppleBook = { trackName?: string; artistName?: string; genres?: string[] }
 
-// Open Library returns subjects roughly in order of relevance, but mixes in
-// generic/unrelated tags (e.g. "Mystery" shows up on "Heart of Darkness").
-// Scanning the whitelist against *all* subjects with substring matching picks
-// up these unrelated tags. Instead, scan subjects in order and only take an
-// exact match against the whitelist, so the most relevant subject wins.
-const GENRE_LOOKUP = new Map(
-  GENRE_WHITELIST.map((g) => [g.toLowerCase().replace(/-/g, ' '), g])
-)
+/** Apple Books' genres for a book (most specific first), if it can be found. */
+async function getAppleGenres(title: string, author: string | null): Promise<string[]> {
+  const term = encodeURIComponent(`${title} ${author ?? ''}`.trim())
+  const res = await fetch(
+    `https://itunes.apple.com/search?term=${term}&entity=ebook&limit=8&country=us`
+  )
+  if (!res.ok) return []
+  const data: { results?: AppleBook[] } = await res.json()
 
-function deriveGenre(subjects: string[] | undefined): string | null {
-  if (!subjects?.length) return null
-
-  for (const subject of subjects) {
-    const normalized = subject.toLowerCase().replace(/[-,]/g, ' ').replace(/\s+/g, ' ').trim()
-    const match = GENRE_LOOKUP.get(normalized)
-    if (match) return match
-  }
-
-  return null
+  const simplify = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  const wantedTitle = simplify(title.replace(/[:(].*$/, ''))
+  const lastName = simplify(author ?? '').split(' ').pop()
+  const match = (data.results ?? []).find(
+    (r) =>
+      simplify(r.trackName ?? '').startsWith(wantedTitle) &&
+      (!lastName || simplify(r.artistName ?? '').includes(lastName))
+  )
+  return match?.genres ?? []
 }
 
 // Fraction of words starting with an uppercase letter, used to prefer
@@ -176,7 +149,7 @@ export async function lookupBook(query: string): Promise<BookLookupResult | null
 
   const olUrl = `https://openlibrary.org/search.json?q=${encodeURIComponent(
     query
-  )}&limit=1&fields=title,author_name,number_of_pages_median,subject,cover_i,key`
+  )}&limit=1&fields=title,author_name,number_of_pages_median,subject,first_publish_year,cover_i,key`
 
   const olRes = await fetch(olUrl)
   if (!olRes.ok) return null
@@ -198,13 +171,21 @@ export async function lookupBook(query: string): Promise<BookLookupResult | null
 
   // Prefer a sharp, current-edition cover from Apple Books; fall back to the
   // large Open Library image.
-  const appleCover = title ? await bestCover(title, author) : null
+  // Apple is also asked for its genres; a failure there just means the
+  // genre is worked out from Open Library's subjects alone.
+  const [appleCover, appleGenres] = title
+    ? await Promise.all([bestCover(title, author), getAppleGenres(title, author).catch(() => [])])
+    : [null, []]
 
   return {
     title,
     author,
     pageCount: doc.number_of_pages_median ?? null,
-    genre: deriveGenre(doc.subject),
+    genre: chooseGenre({
+      appleGenres,
+      subjects: doc.subject,
+      firstPublishYear: doc.first_publish_year,
+    }),
     coverUrl:
       appleCover ??
       (doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg` : null),
