@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 const MIN = 1
 const MAX = 10
@@ -18,7 +18,8 @@ function hue(value: number): number {
 
 /**
  * Picks a score from 1 to 10 in half points: drag along the track, tap
- * anywhere on it, tap a number, or nudge with the − and + buttons.
+ * anywhere on it, tap a number, nudge with the − and + buttons, or type a
+ * number into the score box (it rounds to the nearest half).
  */
 export default function ScoreSlider({
   value,
@@ -29,6 +30,18 @@ export default function ScoreSlider({
 }) {
   const track = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
+  const tile = useRef<HTMLInputElement>(null)
+  // What's being typed into the score box, while it has focus.
+  const [draft, setDraft] = useState<string | null>(null)
+
+  // A little bounce on the score box whenever the score changes.
+  useEffect(() => {
+    if (value === null || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    tile.current?.animate(
+      [{ transform: 'scale(0.9)' }, { transform: 'scale(1.06)', offset: 0.6 }, { transform: 'scale(1)' }],
+      { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+    )
+  }, [value])
 
   function valueAt(clientX: number): number {
     const rect = track.current!.getBoundingClientRect()
@@ -46,18 +59,47 @@ export default function ScoreSlider({
   return (
     <div>
       <div className="flex items-center gap-3">
-        <span
-          key={value ?? 'none'}
-          className={`inline-flex h-14 min-w-18 items-center justify-center rounded-2xl border-2 px-3 font-serif text-3xl font-semibold tabular-nums ${
-            value === null ? 'border-dashed border-stone-300 text-stone-300' : 'score-bump border-ink text-ink'
+        <input
+          ref={tile}
+          value={draft ?? (value === null ? '' : String(value))}
+          onFocus={(e) => {
+            setDraft(value === null ? '' : String(value))
+            e.currentTarget.select()
+          }}
+          onChange={(e) => {
+            const typed = e.target.value.replace(',', '.').replace(/[^0-9.]/g, '').slice(0, 4)
+            setDraft(typed)
+            // The bar follows along as soon as what's typed is a usable score.
+            const number = parseFloat(typed)
+            if (number >= MIN && number <= MAX) set(clamp(number))
+          }}
+          onBlur={() => {
+            const number = parseFloat(draft ?? '')
+            if (draft?.trim() === '') onChange(null)
+            else if (Number.isFinite(number)) set(clamp(number))
+            setDraft(null)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              e.currentTarget.blur()
+            }
+          }}
+          inputMode="decimal"
+          enterKeyHint="done"
+          autoComplete="off"
+          placeholder="–"
+          aria-label="Type your rating, 1 to 10"
+          className={`h-14 w-20 shrink-0 rounded-2xl border-2 text-center font-serif font-semibold tabular-nums outline-none placeholder:text-stone-300 focus:border-ink focus:ring-4 focus:ring-amber-200 ${
+            value === null ? 'border-dashed border-stone-300 bg-white' : 'border-ink text-ink'
           }`}
-          style={value === null ? undefined : { backgroundColor: `hsl(${hue(value)}, 80%, 80%)` }}
-          aria-hidden
-        >
-          {value === null ? '–' : value}
-        </span>
+          style={{
+            fontSize: 30,
+            backgroundColor: value === null ? undefined : `hsl(${hue(value)}, 80%, 80%)`,
+          }}
+        />
         <p className="min-w-0 flex-1 text-sm text-stone-500">
-          {value === null ? 'Drag the bar or tap a number to score it.' : 'out of 10'}
+          {value === null ? 'Drag the bar, tap a number, or type a score in the box.' : 'out of 10'}
         </p>
         <div className="flex shrink-0 items-center gap-1.5">
           <button

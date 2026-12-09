@@ -63,6 +63,7 @@ haven't yet:
 - `add_book_votes.sql` — thumbs-up votes on the Want to Read list
 - `add_profile_bio.sql` — the one-line bio on each member's profile page
 - `add_reactions.sql` — emoji reactions on notes and quotes
+- `add_comments.sql` — replies under notes and quotes
 - `add_publish_year.sql` — each book's publication year, for the "by era" chart on Stats
 
 ## 8. Keeping Supabase awake

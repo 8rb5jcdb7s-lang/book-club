@@ -2,14 +2,21 @@
 
 import { useOptimistic, useState, useTransition } from 'react'
 import { setReaction } from '@/lib/actions/reactions'
-import { REACTIONS, type ReactionKey, type ReactionSummary, type ReactionTarget } from '@/lib/reactions'
+import {
+  MORE_REACTIONS,
+  QUICK_REACTIONS,
+  singleEmoji,
+  sortReactions,
+  type ReactionSummary,
+  type ReactionTarget,
+} from '@/lib/reactions'
 
-function toggled(list: ReactionSummary[], key: ReactionKey): ReactionSummary[] {
-  const existing = list.find((s) => s.key === key)
+function toggled(list: ReactionSummary[], emoji: string): ReactionSummary[] {
+  const existing = list.find((s) => s.emoji === emoji)
   if (existing?.mine) {
     return list
       .map((s) =>
-        s.key === key
+        s.emoji === emoji
           ? { ...s, mine: false, count: s.count - 1, names: s.names.filter((n) => n !== 'You') }
           : s
       )
@@ -17,100 +24,132 @@ function toggled(list: ReactionSummary[], key: ReactionKey): ReactionSummary[] {
   }
   if (existing) {
     return list.map((s) =>
-      s.key === key ? { ...s, mine: true, count: s.count + 1, names: [...s.names, 'You'] } : s
+      s.emoji === emoji ? { ...s, mine: true, count: s.count + 1, names: [...s.names, 'You'] } : s
     )
   }
-  const added = [...list, { key, count: 1, mine: true, names: ['You'] }]
-  return REACTIONS.flatMap((r) => added.filter((s) => s.key === r.key))
+  return sortReactions([...list, { emoji, count: 1, mine: true, names: ['You'] }])
 }
 
-/** Emoji reactions under a note or a quote: tap one to add or take back your own. */
+/**
+ * Emoji reactions under a note or a quote. Tap one to add or take back your
+ * own; the picker offers a few favourites, a grid of others, and a box to
+ * type any emoji at all from the keyboard.
+ */
 export default function ReactionBar({
   target,
   reactions,
   className = '',
+  children,
 }: {
   target: ReactionTarget
   reactions: ReactionSummary[]
   className?: string
+  /** Extra controls for the end of the row, e.g. a Reply button. */
+  children?: React.ReactNode
 }) {
   const [, startTransition] = useTransition()
   const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
   const [failed, setFailed] = useState(false)
   const [shown, toggle] = useOptimistic(reactions, toggled)
 
-  function react(key: ReactionKey) {
-    const on = !shown.find((s) => s.key === key)?.mine
+  function react(emoji: string) {
+    const on = !shown.find((s) => s.emoji === emoji)?.mine
     setOpen(false)
+    setTyped('')
     setFailed(false)
     startTransition(async () => {
-      toggle(key)
-      const result = await setReaction(target, key, on)
+      toggle(emoji)
+      const result = await setReaction(target, emoji, on)
       if (result?.error) setFailed(true)
     })
   }
 
-  const unused = REACTIONS.filter((r) => !shown.some((s) => s.key === r.key))
+  const mine = (emoji: string) => shown.some((s) => s.emoji === emoji && s.mine)
 
   return (
-    <div className={`flex flex-wrap items-center gap-1.5 ${className}`}>
-      {shown.map((s) => {
-        const reaction = REACTIONS.find((r) => r.key === s.key)!
-        return (
+    <div className={className}>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {shown.map((s) => (
           <button
-            key={s.key}
+            key={s.emoji}
             type="button"
-            onClick={() => react(s.key)}
+            onClick={() => react(s.emoji)}
             aria-pressed={s.mine}
-            aria-label={`${reaction.label}: ${s.count}`}
+            aria-label={`${s.emoji} ${s.count}`}
             title={s.names.join(', ')}
             className={`reaction-pop inline-flex h-7 items-center gap-1 rounded-full border-2 px-2 text-xs font-extrabold tabular-nums transition-transform hover:-translate-y-0.5 active:scale-95 ${
               s.mine ? 'border-ink bg-sun text-ink' : 'border-stone-300 bg-white text-stone-600 hover:border-ink'
             }`}
           >
-            <span className="text-sm leading-none">{reaction.emoji}</span>
+            <span className="text-sm leading-none">{s.emoji}</span>
             {s.count}
-          </button>
-        )
-      })}
-
-      {unused.length > 0 &&
-        (open ? (
-          <span className="reaction-pop inline-flex h-7 items-center gap-0.5 rounded-full border-2 border-ink bg-white px-1.5">
-            {unused.map((r) => (
-              <button
-                key={r.key}
-                type="button"
-                onClick={() => react(r.key)}
-                aria-label={r.label}
-                title={r.label}
-                className="rounded-full px-1 text-base leading-none transition-transform hover:scale-125 active:scale-95"
-              >
-                {r.emoji}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label="Close"
-              className="px-1 text-xs font-extrabold text-stone-400 hover:text-ink"
-            >
-              ✕
-            </button>
-          </span>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            aria-label="Add a reaction"
-            title="Add a reaction"
-            className="inline-flex h-7 items-center gap-0.5 rounded-full border-2 border-dashed border-stone-300 px-2 text-xs font-extrabold text-stone-400 hover:border-ink hover:text-ink"
-          >
-            <span className="text-sm leading-none grayscale">🙂</span>+
           </button>
         ))}
 
-      {failed && <span className="text-xs text-red-600">Couldn&apos;t save that. Try again.</span>}
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          aria-label="Add a reaction"
+          title="Add a reaction"
+          className={`inline-flex h-7 items-center gap-0.5 rounded-full border-2 px-2 text-xs font-extrabold ${
+            open
+              ? 'border-ink bg-white text-ink'
+              : 'border-dashed border-stone-300 text-stone-400 hover:border-ink hover:text-ink'
+          }`}
+        >
+          <span className={`text-sm leading-none ${open ? '' : 'grayscale'}`}>🙂</span>
+          {open ? '✕' : '+'}
+        </button>
+
+        {children}
+      </div>
+
+      {open && (
+        <div className="reaction-pop mt-2 w-fit max-w-full origin-top-left rounded-2xl border-2 border-ink bg-white p-2 shadow-[0_3px_0_0_var(--color-ink)]">
+          <div className="grid grid-cols-8 gap-0.5">
+            {[...QUICK_REACTIONS, ...MORE_REACTIONS].map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={() => react(emoji)}
+                aria-label={emoji}
+                aria-pressed={mine(emoji)}
+                className={`flex size-8 items-center justify-center rounded-lg text-lg leading-none transition-transform hover:scale-125 active:scale-95 ${
+                  mine(emoji) ? 'bg-sun' : ''
+                }`}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+          <form
+            className="mt-2 flex items-center gap-2 border-t-2 border-stone-200 pt-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const emoji = singleEmoji(typed)
+              if (emoji) react(emoji)
+            }}
+          >
+            <input
+              value={typed}
+              onChange={(e) => {
+                setTyped(e.target.value)
+                // Picking from the emoji keyboard is enough; no need to press Add.
+                const emoji = singleEmoji(e.target.value)
+                if (emoji) react(emoji)
+              }}
+              placeholder="Or type any emoji"
+              aria-label="Any emoji"
+              className="input h-9 min-w-0 flex-1 py-1"
+              autoComplete="off"
+            />
+          </form>
+        </div>
+      )}
+
+      {failed && <p className="mt-1 text-xs text-red-600">Couldn&apos;t save that. Try again.</p>}
     </div>
   )
 }

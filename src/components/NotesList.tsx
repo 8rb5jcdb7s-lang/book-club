@@ -1,7 +1,7 @@
 import Avatar from '@/components/Avatar'
 import ScoreBadge from '@/components/ScoreBadge'
-import ReactionBar from '@/components/ReactionBar'
-import type { ReactionSummary } from '@/lib/reactions'
+import Responses from '@/components/Responses'
+import type { ReactionSummary, Reply } from '@/lib/reactions'
 import type { RatingNote } from '@/lib/types'
 
 type Row = RatingNote & {
@@ -13,6 +13,7 @@ export default function NotesList({
   currentUserId = null,
   hideSpoilers = false,
   reactions = null,
+  replies = null,
 }: {
   ratingsNotes: Row[]
   currentUserId?: string | null
@@ -20,6 +21,8 @@ export default function NotesList({
   hideSpoilers?: boolean
   /** Reactions by note id; null until the reactions table exists. */
   reactions?: Record<string, ReactionSummary[]> | null
+  /** Replies by note id; null until the comments table exists. */
+  replies?: Record<string, Reply[]> | null
 }) {
   if (ratingsNotes.length === 0) {
     return <p className="empty-state">No ratings or notes yet. Be the first!</p>
@@ -63,8 +66,17 @@ export default function NotesList({
                   {rn.notes}
                 </p>
               ))}
-            {rn.notes && reactions && (
-              <ReactionBar target={{ noteId: rn.id }} reactions={reactions[rn.id] ?? []} className="mt-3" />
+            {rn.notes && (
+              <Responses
+                target={{ noteId: rn.id }}
+                reactions={reactions && (reactions[rn.id] ?? [])}
+                // Replies talk about the book too, so they wait with the notes.
+                replies={
+                  replies && !(hideSpoilers && rn.user_id !== currentUserId) ? (replies[rn.id] ?? []) : null
+                }
+                currentUserId={currentUserId}
+                className="mt-3"
+              />
             )}
           </li>
         )

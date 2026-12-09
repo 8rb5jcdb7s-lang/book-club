@@ -12,7 +12,7 @@ import FinishLogger from '@/components/FinishLogger'
 import NotesList from '@/components/NotesList'
 import Synopsis from '@/components/Synopsis'
 import { cleanSynopsis } from '@/lib/synopsis'
-import { summarizeReactions, type ReactionRow } from '@/lib/reactions'
+import { groupReplies, summarizeReactions, type CommentRow, type ReactionRow } from '@/lib/reactions'
 import PickerSelect from '@/components/PickerSelect'
 import QuoteList from '@/components/QuoteList'
 import RatingInput from '@/components/RatingInput'
@@ -45,6 +45,7 @@ export default async function BookDetailPage({
     { data: members },
     { data: finishes },
     { data: reactionRows },
+    { data: commentRows },
   ] = await Promise.all([
     supabase.auth.getUser(),
     supabase
@@ -70,6 +71,8 @@ export default async function BookDetailPage({
       .order('finished_at', { ascending: true }),
     // Missing (null) until the reactions migration has been run.
     supabase.from('reactions').select('note_id, quote_id, user_id, emoji'),
+    // Likewise for the replies (comments) migration.
+    supabase.from('comments').select('id, note_id, quote_id, user_id, body, created_at'),
   ])
 
   if (!book) notFound()
@@ -94,6 +97,10 @@ export default async function BookDetailPage({
   const reactions = reactionRows as ReactionRow[] | null
   const noteReactions = reactions && summarizeReactions(reactions, 'note_id', user?.id ?? null, memberNames)
   const quoteReactions = reactions && summarizeReactions(reactions, 'quote_id', user?.id ?? null, memberNames)
+  const people = new Map((members ?? []).map((m) => [m.id, m]))
+  const comments = commentRows as CommentRow[] | null
+  const noteReplies = comments && groupReplies(comments, 'note_id', people)
+  const quoteReplies = comments && groupReplies(comments, 'quote_id', people)
   const myRating = notes.find((rn) => rn.user_id === user?.id) ?? null
   const rated = notes.filter((rn) => rn.rating !== null)
   const dnfCount = notes.filter((rn) => rn.did_not_finish).length
@@ -296,6 +303,7 @@ export default async function BookDetailPage({
             currentUserId={user?.id ?? null}
             hideSpoilers={hideSpoilers}
             reactions={noteReactions}
+            replies={noteReplies}
           />
         </section>
       </div>
@@ -307,6 +315,7 @@ export default async function BookDetailPage({
           quotes={quotes ?? []}
           currentUserId={user?.id ?? ''}
           reactions={quoteReactions}
+          replies={quoteReplies}
         />
       </section>
     </div>

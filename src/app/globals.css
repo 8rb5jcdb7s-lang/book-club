@@ -239,18 +239,6 @@
   animation: reaction-pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes score-bump {
-  from {
-    transform: scale(0.86);
-  }
-  60% {
-    transform: scale(1.06);
-  }
-}
-.score-bump {
-  animation: score-bump 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
 @keyframes popover-in {
   from {
     opacity: 0;

@@ -2,8 +2,8 @@
 
 import { useActionState } from 'react'
 import { addQuote, deleteQuote, type QuoteFormState } from '@/lib/actions/quotes'
-import ReactionBar from '@/components/ReactionBar'
-import type { ReactionSummary } from '@/lib/reactions'
+import Responses from '@/components/Responses'
+import type { ReactionSummary, Reply } from '@/lib/reactions'
 import type { Quote } from '@/lib/types'
 
 type Row = Quote & { profile?: { display_name: string } | null }
@@ -13,12 +13,15 @@ export default function QuoteList({
   quotes,
   currentUserId,
   reactions = null,
+  replies = null,
 }: {
   bookId: string
   quotes: Row[]
   currentUserId: string
   /** Reactions by quote id; null until the reactions table exists. */
   reactions?: Record<string, ReactionSummary[]> | null
+  /** Replies by quote id; null until the comments table exists. */
+  replies?: Record<string, Reply[]> | null
 }) {
   const [state, formAction, pending] = useActionState<QuoteFormState, FormData>(
     addQuote,
@@ -54,9 +57,13 @@ export default function QuoteList({
                   </form>
                 )}
               </div>
-              {reactions && (
-                <ReactionBar target={{ quoteId: q.id }} reactions={reactions[q.id] ?? []} className="mt-3" />
-              )}
+              <Responses
+                target={{ quoteId: q.id }}
+                reactions={reactions && (reactions[q.id] ?? [])}
+                replies={replies && (replies[q.id] ?? [])}
+                currentUserId={currentUserId}
+                className="mt-3"
+              />
             </li>
           ))}
         </ul>
