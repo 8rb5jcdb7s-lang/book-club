@@ -4,6 +4,22 @@
 
 const PAGES = 'pages-v1'
 const OFFLINE_URL = '/offline.html'
+// How many club updates have arrived since the app was last opened; shown as
+// the red number on the home-screen icon. The app deletes this when it opens.
+const UNSEEN = 'unseen-v1'
+
+async function bumpUnseen() {
+  if (!self.navigator.setAppBadge) return
+  try {
+    const cache = await caches.open(UNSEEN)
+    const saved = await cache.match('/count')
+    const count = (saved ? Number(await saved.text()) || 0 : 0) + 1
+    await cache.put('/count', new Response(String(count)))
+    await self.navigator.setAppBadge(count)
+  } catch {
+    // The badge is a nicety; the notification still shows.
+  }
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -19,7 +35,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== PAGES).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== PAGES && k !== UNSEEN).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   )
 })
@@ -68,17 +84,17 @@ self.addEventListener('push', (event) => {
   } catch {
     data = { body: event.data ? event.data.text() : '' }
   }
-  if (typeof data.badge === 'number' && self.navigator.setAppBadge) {
-    self.navigator.setAppBadge(data.badge).catch(() => {})
-  }
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Book Club', {
-      body: data.body || '',
-      icon: '/icons/icon-192.png',
-      badge: '/icons/icon-192.png',
-      tag: data.tag,
-      data: { url: data.url || '/' },
-    })
+    Promise.all([
+      data.mark ? bumpUnseen() : null,
+      self.registration.showNotification(data.title || 'Book Club', {
+        body: data.body || '',
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
+        tag: data.tag,
+        data: { url: data.url || '/' },
+      }),
+    ])
   )
 })
 

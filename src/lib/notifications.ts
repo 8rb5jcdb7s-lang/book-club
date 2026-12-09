@@ -278,6 +278,7 @@ export async function notifyBookStarted(bookId: string, actorId: string | null, 
     members.filter((m) => m.id !== actorId).map((m) => m.id),
     'book',
     {
+      mark: true,
       title: `New book: ${book.title}`,
       body: [
         book.author ? `by ${book.author}` : null,
@@ -402,6 +403,7 @@ export async function notifyFinished(bookId: string, finisherId: string, siteUrl
       const isReading = stillReading.some((m) => m.id === userId)
       const tally = `${place} of ${members.length} done.`
       return {
+        mark: true,
         title: `${finisher.name} finished ${book.title}`,
         body:
           isReading && stillReading.length === 1
@@ -583,6 +585,7 @@ export async function notifyDeadlines(siteUrl: string): Promise<number> {
       stillReading.map((m) => m.id),
       'reminders',
       {
+        mark: due.kind === 'due_today',
         title: left
           ? `${left} left to finish ${book.title}`
           : `Today is the finish date for ${book.title}`,

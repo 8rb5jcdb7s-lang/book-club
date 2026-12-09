@@ -8,16 +8,24 @@ type BadgeNavigator = Navigator & {
 }
 
 /**
- * Puts a number on the home-screen icon: how many finished books the member
- * still hasn't rated. Phones only show it once notifications are allowed.
+ * The red number on the home-screen icon counts club updates (a new book,
+ * someone finishing, the finish date) that arrived while the app was closed;
+ * the service worker adds to it. Opening or coming back to the app clears it.
+ *
+ * `count` is how many finished books the member still hasn't rated, shown in
+ * the browser tab.
  */
 export default function AppBadge({ count }: { count: number }) {
   useEffect(() => {
-    const nav = navigator as BadgeNavigator
-    if (!nav.setAppBadge) return
-    const done = count > 0 ? nav.setAppBadge(count) : nav.clearAppBadge?.()
-    done?.catch(() => {})
-  }, [count])
+    const clear = () => {
+      if (document.visibilityState !== 'visible') return
+      ;(navigator as BadgeNavigator).clearAppBadge?.().catch(() => {})
+      if ('caches' in window) caches.delete('unseen-v1').catch(() => {})
+    }
+    clear()
+    document.addEventListener('visibilitychange', clear)
+    return () => document.removeEventListener('visibilitychange', clear)
+  }, [])
 
   // The same number in the browser tab, like "(2) History · Book Club". Page
   // changes rewrite the title, so it's put back each time.

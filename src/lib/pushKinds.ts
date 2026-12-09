@@ -35,4 +35,6 @@ export type PushPayload = {
   url: string
   /** Notifications with the same tag replace each other. */
   tag?: string
+  /** Counts toward the red number on the home-screen icon until the app is next opened. */
+  mark?: boolean
 }
