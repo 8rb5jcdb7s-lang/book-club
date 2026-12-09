@@ -1,6 +1,6 @@
 import { bestCover } from './covers'
 import { chooseGenre } from './genres'
-import { cleanSynopsis } from './synopsis'
+import { cleanSynopsis, pickBlurb } from './synopsis'
 
 export type BookLookupResult = {
   title: string | null
@@ -45,7 +45,7 @@ async function getAppleBook(
 ): Promise<{ genres: string[]; description: string | null }> {
   const term = encodeURIComponent(`${title} ${author ?? ''}`.trim())
   const res = await fetch(
-    `https://itunes.apple.com/search?term=${term}&entity=ebook&limit=8&country=us`
+    `https://itunes.apple.com/search?term=${term}&entity=ebook&limit=8&country=us&lang=en_us`
   )
   if (!res.ok) return { genres: [], description: null }
   const data: { results?: AppleBook[] } = await res.json()
@@ -58,12 +58,9 @@ async function getAppleBook(
       simplify(r.trackName ?? '').startsWith(wantedTitle) &&
       (!lastName || simplify(r.artistName ?? '').includes(lastName))
   )
-  // Several editions usually match; take the fullest blurb that isn't an essay.
-  const description =
-    matches
-      .map((r) => cleanSynopsis(r.description))
-      .filter((d): d is string => d !== null && d.length >= 150 && d.length <= 2500)
-      .sort((a, b) => b.length - a.length)[0] ?? null
+  // Without an author to check against, a same-titled book's blurb is too
+  // easy to pick up by mistake.
+  const description = lastName ? pickBlurb(matches.map((r) => r.description)) : null
   return { genres: matches[0]?.genres ?? [], description }
 }
 
