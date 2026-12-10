@@ -103,6 +103,7 @@ export default async function WantToReadPage() {
                     facts={[
                       book.page_count ? `${book.page_count.toLocaleString()} pages` : '',
                       book.genre ?? '',
+                      book.publish_year ? String(book.publish_year) : '',
                     ].filter(Boolean)}
                     synopsis={book.synopsis}
                     flip="auto"
@@ -118,15 +119,9 @@ export default async function WantToReadPage() {
                   {book.author && (
                     <p className="line-clamp-1 text-sm text-stone-500">{book.author}</p>
                   )}
-                  {(book.page_count || book.genre || book.publish_year) && (
-                    <p className="mt-1 line-clamp-2 text-xs font-bold text-stone-500">
-                      {[
-                        book.page_count ? `${book.page_count.toLocaleString()} pages` : null,
-                        book.genre,
-                        book.publish_year,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
+                  {Boolean(book.page_count) && (
+                    <p className="text-xs font-bold text-stone-500">
+                      {book.page_count.toLocaleString()} pages
                     </p>
                   )}
                   {book.picker && (
@@ -156,14 +151,17 @@ export default async function WantToReadPage() {
                       members={members}
                       suggestedPickerId={suggestedPickerId}
                     />
-                    <ConfirmActionButton
-                      action={deleteBook.bind(null, book.id, undefined)}
-                      confirmMessage={`Remove "${book.title}" from the list?`}
-                      pendingLabel="Removing…"
-                      className="btn btn-ghost btn-sm hover:text-red-700"
-                    >
-                      Remove
-                    </ConfirmActionButton>
+                    {/* Only whoever suggested a book can take it off the list. */}
+                    {(!book.picked_by || book.picked_by === user?.id) && (
+                      <ConfirmActionButton
+                        action={deleteBook.bind(null, book.id, undefined)}
+                        confirmMessage={`Remove "${book.title}" from the list?`}
+                        pendingLabel="Removing…"
+                        className="btn btn-ghost btn-sm hover:text-red-700"
+                      >
+                        Remove
+                      </ConfirmActionButton>
+                    )}
                   </div>
                 </div>
               </>

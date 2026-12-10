@@ -302,6 +302,21 @@ export async function updatePicker(bookId: string, pickedBy: string | null): Pro
 
 export async function deleteBook(bookId: string, redirectTo?: string): Promise<ActionResult> {
   const supabase = await createClient()
+  const [
+    { data: book },
+    {
+      data: { user },
+    },
+  ] = await Promise.all([
+    supabase.from('books').select('status, picked_by').eq('id', bookId).maybeSingle(),
+    getSessionUser(supabase),
+  ])
+  if (!user) return { error: 'Sign in first.' }
+  // A suggestion on the Want to Read list belongs to whoever suggested it.
+  if (book?.status === 'queued' && book.picked_by && book.picked_by !== user.id) {
+    return { error: 'Only the member who suggested this book can remove it.' }
+  }
+
   const { error } = await supabase.from('books').delete().eq('id', bookId)
   if (error) return { error: friendlyError(error) }
 
