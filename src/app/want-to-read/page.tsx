@@ -157,6 +157,7 @@ export default async function WantToReadPage() {
                       <VoteButton
                         bookId={book.id}
                         voted={Boolean(user && votersOf.get(book.id)?.includes(user.id))}
+                        own={Boolean(user && book.picked_by === user.id)}
                         voterNames={(votersOf.get(book.id) ?? []).map(
                           (id) => nameOf.get(id) ?? 'Someone'
                         )}

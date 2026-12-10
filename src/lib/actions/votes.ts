@@ -13,6 +13,16 @@ export async function setVote(bookId: string, voted: boolean): Promise<{ error?:
   } = await getSessionUser(supabase)
   if (!user) return { error: 'Not signed in.' }
 
+  // A thumbs-up is for the other members: suggesting a book already says you want it.
+  if (voted) {
+    const { data: book } = await supabase
+      .from('books')
+      .select('picked_by')
+      .eq('id', bookId)
+      .maybeSingle()
+    if (book?.picked_by === user.id) return { error: 'You can’t upvote your own suggestion.' }
+  }
+
   const { error } = voted
     ? await supabase
         .from('book_votes')

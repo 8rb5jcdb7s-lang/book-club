@@ -212,6 +212,7 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
         <VoteButton
           bookId={book.id}
           voted={Boolean(user && voterIds.includes(user.id))}
+          own={Boolean(user && book.picked_by === user.id)}
           voterNames={voterIds.map(
             (id) => (members ?? []).find((m) => m.id === id)?.display_name ?? 'Someone'
           )}

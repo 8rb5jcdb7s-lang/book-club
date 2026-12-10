@@ -10,6 +10,7 @@ export default function VoteButton({
   voted,
   voterNames,
   size = 'sm',
+  own = false,
 }: {
   bookId: string
   voted: boolean
@@ -17,6 +18,8 @@ export default function VoteButton({
   voterNames: string[]
   /** 'md' matches the full-size buttons on a book's own page. */
   size?: 'sm' | 'md'
+  /** The viewer suggested this book, so the count shows but can't be pressed. */
+  own?: boolean
 }) {
   const [, startTransition] = useTransition()
   const [failed, setFailed] = useState(false)
@@ -33,7 +36,12 @@ export default function VoteButton({
       const result = await setVote(bookId, next)
       if (result?.error) {
         setFailed(true)
-        toast('Couldn’t save your vote. Try again.', 'error')
+        toast(
+          result.error.startsWith('You can’t')
+            ? result.error
+            : 'Couldn’t save your vote. Try again.',
+          'error'
+        )
       }
     })
   }
@@ -44,10 +52,23 @@ export default function VoteButton({
     <button
       type="button"
       onClick={toggle}
+      disabled={own}
       aria-pressed={optimisticVoted}
-      aria-label={optimisticVoted ? 'Remove your vote' : 'Vote for this book'}
-      title={failed ? "Couldn't save your vote. Try again." : who}
-      className={`btn ${size === 'sm' ? 'btn-sm' : ''} gap-1.5 tabular-nums disabled:opacity-100 ${
+      aria-label={
+        own
+          ? `Your suggestion: ${count} ${count === 1 ? 'vote' : 'votes'}`
+          : optimisticVoted
+            ? 'Remove your vote'
+            : 'Vote for this book'
+      }
+      title={
+        own
+          ? `You suggested this one, so the thumbs-up is for everyone else. ${who}`
+          : failed
+            ? "Couldn't save your vote. Try again."
+            : who
+      }
+      className={`btn ${size === 'sm' ? 'btn-sm' : ''} gap-1.5 tabular-nums disabled:opacity-100 ${own ? 'cursor-default text-stone-500 shadow-none ' : ''}${
         optimisticVoted ? 'bg-sun hover:bg-amber-400' : 'btn-secondary'
       }`}
     >
