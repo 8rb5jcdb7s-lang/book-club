@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useTransition } from 'react'
 import BookCover from '@/components/BookCover'
 import BookSearch from '@/components/BookSearch'
 import HoverPeek from '@/components/HoverPeek'
+import PersonalFieldsForm from '@/components/PersonalFieldsForm'
 import {
   addPersonalBook,
   deletePersonalBook,
@@ -72,6 +73,8 @@ export default function PersonalShelf({
   // The search text while matching a book by hand; null when that's closed.
   const [rematch, setRematch] = useState<string | null>(null)
   const unmatched = isOwner ? books.filter(needsMatch).length : 0
+  // Narrowed to just the books that need a match, from the banner.
+  const [onlyUnmatched, setOnlyUnmatched] = useState(false)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [found, setFound] = useState<{ books: ImportedBook[]; skipped: number } | null>(null)
@@ -87,7 +90,12 @@ export default function PersonalShelf({
   }, [draft])
 
   const sorted = sortPersonals(books, sort)
-  const shown = showAll ? sorted : sorted.slice(0, FIRST_SHOWN)
+  const narrowed = onlyUnmatched && unmatched > 0
+  const shown = narrowed
+    ? sorted.filter(needsMatch)
+    : showAll
+      ? sorted
+      : sorted.slice(0, FIRST_SHOWN)
   const imported = books.filter((b) => b.source === 'goodreads').length
 
   function startAdding(match: BookMatch | null) {
@@ -356,14 +364,27 @@ export default function PersonalShelf({
       )}
 
       {unmatched > 0 && (
-        <p className="panel bg-amber-50 p-3 text-sm text-stone-700">
+        <button
+          type="button"
+          onClick={() => setOnlyUnmatched((on) => !on)}
+          aria-pressed={narrowed}
+          className="panel block w-full bg-amber-50 p-3 text-left text-sm text-stone-700 hover:bg-amber-100"
+        >
           <span className="font-extrabold text-ink">
             {unmatched} {unmatched === 1 ? 'book needs' : 'books need'} a match.
           </span>{' '}
-          We couldn’t place {unmatched === 1 ? 'it' : 'them'} automatically, so the cover or details
-          are missing. Tap <span className="font-bold">Fix match</span> on the marked{' '}
-          {unmatched === 1 ? 'one' : 'ones'}.
-        </p>
+          {narrowed ? (
+            <span className="font-bold text-accent">Showing just those · back to all books</span>
+          ) : (
+            <>
+              We couldn’t place {unmatched === 1 ? 'it' : 'them'} automatically, so details are
+              missing.{' '}
+              <span className="font-bold text-accent">
+                Show {unmatched === 1 ? 'it' : 'them'} →
+              </span>
+            </>
+          )}
+        </button>
       )}
 
       {sorted.length > 1 && (
@@ -541,75 +562,7 @@ export default function PersonalShelf({
                   </div>
                 ))}
 
-              <div className="flex gap-2">
-                {(['read', 'reading'] as const).map((status) => (
-                  <button
-                    key={status}
-                    type="button"
-                    aria-pressed={draft.fields.status === status}
-                    onClick={() => setField('status', status)}
-                    className={`btn btn-sm ${draft.fields.status === status ? 'bg-sun' : 'btn-secondary'}`}
-                  >
-                    {status === 'read' ? 'Finished it' : 'Reading now'}
-                  </button>
-                ))}
-              </div>
-
-              <div>
-                <p className="label">Your rating</p>
-                <div className="flex items-center gap-1">
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      aria-label={`${n} ${n === 1 ? 'star' : 'stars'}`}
-                      aria-pressed={draft.fields.rating === n}
-                      // Tapping the current rating again clears it.
-                      onClick={() => setField('rating', draft.fields.rating === n ? null : n)}
-                      className={`text-3xl leading-none transition-transform hover:scale-110 ${
-                        draft.fields.rating !== null && n <= draft.fields.rating
-                          ? 'text-amber-500'
-                          : 'text-stone-300'
-                      }`}
-                    >
-                      ★
-                    </button>
-                  ))}
-                  <span className="ml-2 text-xs text-stone-500">
-                    {draft.fields.rating === null ? 'Not rated' : `${draft.fields.rating} of 5`}
-                  </span>
-                </div>
-              </div>
-
-              {draft.fields.status === 'read' && (
-                <div>
-                  <label htmlFor="personal-finished" className="label">
-                    Finished on
-                  </label>
-                  <input
-                    id="personal-finished"
-                    type="date"
-                    max={today}
-                    value={draft.fields.date_finished ?? ''}
-                    onChange={(e) => setField('date_finished', e.target.value || null)}
-                    className="input"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label htmlFor="personal-note" className="label">
-                  What you thought <span className="font-normal text-stone-400">(optional)</span>
-                </label>
-                <textarea
-                  id="personal-note"
-                  rows={3}
-                  maxLength={2000}
-                  value={draft.fields.note ?? ''}
-                  onChange={(e) => setField('note', e.target.value || null)}
-                  className="input"
-                />
-              </div>
+              <PersonalFieldsForm fields={draft.fields} onChange={setField} today={today} />
 
               {error && (
                 <p role="alert" className="text-sm text-red-600">

@@ -204,15 +204,29 @@ function rankMatches(query: string, docs: SearchDoc[]): BookMatch[] {
 
     const titleWords = words(title)
     const authorWords = words(author ?? '')
-    const inTitle = wanted.filter((w) => titleWords.some((t) => t.startsWith(w))).length
+    // Titles get typed with the spaces in different places ("green lights"
+    // for "Greenlights"), so words are also looked for in the run-together title.
+    const squashed = titleWords.join('')
     const inAuthor = wanted.filter((w) => authorWords.includes(w)).length
-    const exact = titleKey(title) === titleKey(query)
+    const inTitle = wanted.filter(
+      (w) =>
+        titleWords.some((t) => t.startsWith(w)) ||
+        (w.length >= 3 && !authorWords.includes(w) && squashed.includes(w))
+    ).length
+    const squash = (text: string) => titleKey(text).replace(/ /g, '')
+    const exact = titleKey(title) === titleKey(query) || squash(title) === squash(query)
+    // Someone's name typed in full: their books, most-read first.
+    const byAuthor = wanted.length >= 2 && inAuthor === wanted.length
     const startsWith = titleKey(title).startsWith(titleKey(query))
     const everyWordFound = inTitle + inAuthor >= wanted.length
     const score =
-      (exact ? 100 : startsWith ? 60 : 0) +
-      (everyWordFound ? 30 : 0) +
-      (inTitle / wanted.length) * 20 +
+      // For an author's name the title match is beside the point: their
+      // most-read books lead.
+      (byAuthor
+        ? 140
+        : (exact ? 100 : startsWith ? 60 : 0) +
+          (everyWordFound ? 30 : 0) +
+          (inTitle / wanted.length) * 20) +
       // Among books with the same name: the one more readers have shelved,
       // that has a cover, and that Open Library ranks higher is usually it.
       Math.log10(1 + (doc.readinglog_count ?? 0)) * 6 +
@@ -323,7 +337,35 @@ export async function searchBooks(
       return null
     }
   )
-  const [popular, general] = await Promise.all([popularSearch, generalSearch])
+  // Two more angles, which only ever add results: the words as an author's
+  // name, and the title with a space taken out ("green lights" finds
+  // "Greenlights").
+  const tokens = words(query)
+  const joins =
+    tokens.length >= 2 && tokens.length <= 4
+      ? tokens
+          .slice(0, -1)
+          .map((_, i) =>
+            [...tokens.slice(0, i), tokens[i] + tokens[i + 1], ...tokens.slice(i + 2)].join(' ')
+          )
+      : []
+  const extraSearches = Promise.all(
+    [
+      tokens.length >= 2
+        ? fetchDocs(`author=${encoded}&sort=readinglog&limit=8&lang=en&fields=${LEAN_FIELDS}`)
+        : Promise.resolve([]),
+      ...joins.map((joined) =>
+        fetchDocs(
+          `q=${encodeURIComponent(joined)}&limit=6&lang=en&fields=${LEAN_FIELDS},editions,editions.title`
+        )
+      ),
+    ].map((search) => search.catch(() => [] as SearchDoc[]))
+  )
+  const [popular, general, extras] = await Promise.all([
+    popularSearch,
+    generalSearch,
+    extraSearches,
+  ])
   if (!popular && !general) throw new Error('Search failed')
 
   // Where both searches found a book, keep the title-search copy: it carries
@@ -332,6 +374,9 @@ export async function searchBooks(
     ...(general ?? []).map((g) => popular?.find((p) => p.key === g.key) ?? g),
     ...(popular ?? []).filter((p) => !general?.some((g) => g.key === p.key)),
   ]
+  for (const doc of extras.flat()) {
+    if (!docs.some((d) => d.key === doc.key)) docs.push(doc)
+  }
   const matches = rankMatches(query, docs)
   // Only a complete answer is worth remembering.
   if (popular && general) searchCache.set(cacheKey, matches)

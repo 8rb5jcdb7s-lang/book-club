@@ -3,9 +3,11 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import Avatar from '@/components/Avatar'
 import BookCover from '@/components/BookCover'
+import PersonalEditor from '@/components/PersonalEditor'
+import PersonalRematch from '@/components/PersonalRematch'
 import Synopsis from '@/components/Synopsis'
-import { formatDate } from '@/lib/dates'
-import { sameBook, type PersonalBook } from '@/lib/personals'
+import { formatDate, todayStr } from '@/lib/dates'
+import { needsMatch, sameBook, type PersonalBook } from '@/lib/personals'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/supabase/user'
 import { cleanSynopsis } from '@/lib/synopsis'
@@ -146,10 +148,13 @@ export default async function PersonalBookPage({ params }: { params: Promise<{ i
                 “{book.note}”
               </p>
             )}
-            {isMine && (
-              <p className="hint">Change the rating, date or note with Edit on your profile.</p>
-            )}
           </div>
+          {isMine && (
+            <div className="space-y-3">
+              <PersonalEditor book={book} today={todayStr()} />
+              <PersonalRematch id={book.id} title={book.title} needsMatch={needsMatch(book)} />
+            </div>
+          )}
 
           {synopsis && <Synopsis text={synopsis} />}
 
