@@ -1,13 +1,16 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import BookCover from '@/components/BookCover'
 import BookSearch from '@/components/BookSearch'
+import HoverPeek from '@/components/HoverPeek'
 import {
   addPersonalBook,
   deletePersonalBook,
   importGoodreadsBooks,
   removeGoodreadsImport,
+  rematchPersonalBook,
   savePersonalBook,
 } from '@/lib/actions/personals'
 import type { BookMatch } from '@/lib/bookApi'
@@ -15,6 +18,7 @@ import { confirmDialog } from '@/lib/confirm'
 import { formatDate } from '@/lib/dates'
 import { readGoodreadsExport, type ImportedBook } from '@/lib/goodreadsCsv'
 import {
+  needsMatch,
   PERSONAL_SORTS,
   sortPersonals,
   type PersonalBook,
@@ -65,6 +69,9 @@ export default function PersonalShelf({
   const [search, setSearch] = useState('')
   // The add box stays folded away behind a button until it's wanted.
   const [adding, setAdding] = useState(books.length === 0)
+  // The search text while matching a book by hand; null when that's closed.
+  const [rematch, setRematch] = useState<string | null>(null)
+  const unmatched = isOwner ? books.filter(needsMatch).length : 0
   const [draft, setDraft] = useState<Draft | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [found, setFound] = useState<{ books: ImportedBook[]; skipped: number } | null>(null)
@@ -95,8 +102,24 @@ export default function PersonalShelf({
     })
   }
 
+  function applyMatch(match: BookMatch) {
+    if (!draft?.book) return
+    const book = draft.book
+    setError(null)
+    startTransition(async () => {
+      const result = await rematchPersonalBook(book.id, match)
+      if (result?.error) {
+        setError(result.error)
+        return
+      }
+      toast(`Matched to “${match.title}”`)
+      setDraft(null)
+    })
+  }
+
   function startEditing(book: PersonalBook) {
     setError(null)
+    setRematch(null)
     setDraft({
       book,
       match: null,
@@ -332,6 +355,17 @@ export default function PersonalShelf({
         </div>
       )}
 
+      {unmatched > 0 && (
+        <p className="panel bg-amber-50 p-3 text-sm text-stone-700">
+          <span className="font-extrabold text-ink">
+            {unmatched} {unmatched === 1 ? 'book needs' : 'books need'} a match.
+          </span>{' '}
+          We couldn’t place {unmatched === 1 ? 'it' : 'them'} automatically, so the cover or details
+          are missing. Tap <span className="font-bold">Fix match</span> on the marked{' '}
+          {unmatched === 1 ? 'one' : 'ones'}.
+        </p>
+      )}
+
       {sorted.length > 1 && (
         <div className="flex justify-end">
           <label className="flex items-center gap-2 text-sm font-bold text-stone-600">
@@ -359,9 +393,14 @@ export default function PersonalShelf({
         </p>
       ) : (
         <ul className="grid grid-cols-3 gap-x-3 gap-y-6 sm:grid-cols-4 sm:gap-x-4 md:grid-cols-5 lg:grid-cols-6">
-          {shown.map((book) => (
-            <li key={book.id} className="flex min-w-0 flex-col">
-              <div className="relative">
+          {shown.map((book, index) => (
+            <li
+              key={book.id}
+              // Previews for the right-hand covers open leftwards (six across on wide screens).
+              data-flip={index % 6 >= 4 ? '' : undefined}
+              className="group/item flex min-w-0 flex-col"
+            >
+              <Link href={`/personals/${book.id}`} className="group/shelf relative block">
                 <BookCover
                   coverUrl={book.cover_url}
                   title={book.title}
@@ -374,10 +413,28 @@ export default function PersonalShelf({
                     Reading
                   </span>
                 )}
-              </div>
-              <p className="mt-2.5 line-clamp-2 font-serif text-sm leading-snug font-semibold text-stone-900">
-                {book.title}
-              </p>
+                {isOwner && needsMatch(book) && (
+                  <span className="chip absolute -top-2 -left-1 bg-amber-200 px-2 text-[10px] shadow-[0_2px_0_0_var(--color-ink)]">
+                    Needs a match
+                  </span>
+                )}
+                <HoverPeek
+                  title={book.title}
+                  author={book.author}
+                  facts={
+                    [
+                      book.genre,
+                      book.page_count ? `${book.page_count} pages` : null,
+                      book.publish_year ? String(book.publish_year) : null,
+                    ].filter(Boolean) as string[]
+                  }
+                  synopsis={book.synopsis ?? book.note ?? null}
+                  flip="auto"
+                />
+                <p className="mt-2.5 line-clamp-2 font-serif text-sm leading-snug font-semibold text-stone-900 group-hover/shelf:underline">
+                  {book.title}
+                </p>
+              </Link>
               {book.author && <p className="line-clamp-1 text-xs text-stone-500">{book.author}</p>}
               {book.rating !== null && <Stars value={book.rating} className="mt-0.5 text-sm" />}
               {book.status === 'read' && book.date_finished && (
@@ -397,7 +454,7 @@ export default function PersonalShelf({
                   onClick={() => startEditing(book)}
                   className="mt-1 self-start text-xs font-bold text-accent hover:underline"
                 >
-                  Edit
+                  {needsMatch(book) ? 'Fix match' : 'Edit'}
                 </button>
               )}
             </li>
@@ -425,7 +482,7 @@ export default function PersonalShelf({
           onClick={(e) => {
             if (e.target === dialog.current && !isPending) setDraft(null)
           }}
-          className="confirm-dialog m-auto w-[min(92vw,26rem)] rounded-3xl border-2 border-ink bg-white p-0 text-ink shadow-[0_6px_0_0_var(--color-ink)] backdrop:bg-ink/40"
+          className={`confirm-dialog m-auto w-[min(92vw,26rem)] ${rematch !== null ? 'overflow-visible' : ''} rounded-3xl border-2 border-ink bg-white p-0 text-ink shadow-[0_6px_0_0_var(--color-ink)] backdrop:bg-ink/40`}
         >
           {draft && (
             <form
@@ -441,6 +498,48 @@ export default function PersonalShelf({
                 </p>
                 <p className="mt-1 font-serif text-lg leading-snug font-semibold">{draft.title}</p>
               </div>
+
+              {draft.book &&
+                (rematch === null ? (
+                  <button
+                    type="button"
+                    onClick={() => setRematch(draft.title)}
+                    className={
+                      needsMatch(draft.book)
+                        ? 'panel block w-full bg-amber-50 p-3 text-left text-sm'
+                        : 'text-xs font-bold text-accent hover:underline'
+                    }
+                  >
+                    {needsMatch(draft.book) ? (
+                      <>
+                        <span className="font-extrabold text-ink">We couldn’t place this one.</span>{' '}
+                        <span className="font-bold text-accent">Find it in our search →</span>
+                        <span className="block text-xs text-stone-500">
+                          Fills in the cover, synopsis and details. Your rating, date and note stay.
+                        </span>
+                      </>
+                    ) : (
+                      'Wrong book or cover? Find it in our search'
+                    )}
+                  </button>
+                ) : (
+                  <div className="relative z-10">
+                    <label htmlFor="rematch-title" className="label">
+                      Pick the right book
+                    </label>
+                    <BookSearch
+                      id="rematch-title"
+                      value={rematch}
+                      onChange={setRematch}
+                      onPick={applyMatch}
+                      onUseTyped={() => setRematch(null)}
+                      typedLabel={() => 'None of these: leave it as it is'}
+                      busy={isPending}
+                      placeholder="Title, and the author to narrow it down"
+                    />
+                    <p className="hint">Your rating, date and note are kept.</p>
+                  </div>
+                ))}
 
               <div className="flex gap-2">
                 {(['read', 'reading'] as const).map((status) => (

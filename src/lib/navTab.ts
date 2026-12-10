@@ -8,7 +8,7 @@ export function tabFor(pathname: string, bookTabs: Record<string, string>): stri
   if (book && bookTabs[book[1]]) return bookTabs[book[1]]
   if (pathname === '/') return '/'
   // Members' pages belong to the Club tab.
-  if (pathname.startsWith('/members')) return '/club'
+  if (pathname.startsWith('/members') || pathname.startsWith('/personals')) return '/club'
   return (
     ['/books', '/want-to-read', '/stats', '/club'].find((href) => pathname.startsWith(href)) ?? null
   )

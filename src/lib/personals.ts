@@ -17,6 +17,11 @@ export type PersonalBook = {
   note: string | null
   source: 'manual' | 'goodreads'
   created_at: string
+  /** Which book of our catalogue it is; empty when an import couldn't be matched. */
+  open_library_id?: string | null
+  /** Present once supabase/migrations/add_personal_details.sql has been run. */
+  synopsis?: string | null
+  genre?: string | null
 }
 
 /** What a member can change about one of their personal books. */
@@ -86,6 +91,16 @@ const plainTitle = (title: string) =>
     .replace(/^(the|a|an) /, '')
     .trim()
 
+/** Whether two entries, from anyone's list or the club's, are the same book. */
+export function sameBook(
+  a: { title: string; author: string | null },
+  b: { title: string; author: string | null }
+): boolean {
+  if (plainTitle(a.title) !== plainTitle(b.title)) return false
+  const last = surname(a.author).toLowerCase()
+  return !last || !b.author || b.author.toLowerCase().includes(last)
+}
+
 /**
  * Whether a personal entry is really the club's own reading of a book, which
  * belongs in the club's history and not in Personals. Reading it *before* the
@@ -120,7 +135,13 @@ export function withoutClubReads<T extends PersonalBook>(books: T[], club: ClubR
   )
 }
 
-export type ReaderTrait = { emoji: string; name: string; why: string }
+export type ReaderTrait = {
+  emoji: string
+  name: string
+  why: string
+  /** The books behind it, where there are particular ones to point at. */
+  books?: PersonalBook[]
+}
 
 export type PersonalStats = {
   /** Finished books only. */
@@ -129,6 +150,8 @@ export type PersonalStats = {
   averageRating: number | null
   /** How many books got 1, 2, 3, 4 and 5 stars (half stars round up). */
   ratingCounts: number[]
+  /** The books behind each of those counts, best-loved first. */
+  ratingBooks: PersonalBook[][]
   pages: number
   averagePages: number | null
   longest: PersonalBook | null
@@ -136,8 +159,8 @@ export type PersonalStats = {
   oldest: PersonalBook | null
   newest: PersonalBook | null
   medianYear: number | null
-  decades: { label: string; count: number }[]
-  authors: { name: string; count: number }[]
+  decades: { label: string; count: number; books: PersonalBook[] }[]
+  authors: { name: string; count: number; books: PersonalBook[] }[]
   distinctAuthors: number
   traits: ReaderTrait[]
   insights: string[]
@@ -155,8 +178,12 @@ const mean = (values: number[]) =>
 export function personalStats(books: PersonalBook[]): PersonalStats {
   const read = books.filter((b) => b.status === 'read')
   const ratings = read.filter((b) => b.rating !== null).map((b) => b.rating as number)
-  const ratingCounts = [0, 0, 0, 0, 0]
-  for (const r of ratings) ratingCounts[Math.min(5, Math.max(1, Math.ceil(r))) - 1] += 1
+  const byStars = (a: PersonalBook, b: PersonalBook) => (b.rating ?? 0) - (a.rating ?? 0)
+  const ratingBooks: PersonalBook[][] = [[], [], [], [], []]
+  for (const b of read) {
+    if (b.rating !== null) ratingBooks[Math.min(5, Math.max(1, Math.ceil(b.rating))) - 1].push(b)
+  }
+  const ratingCounts = ratingBooks.map((list) => list.length)
   const averageRating = mean(ratings)
 
   const sized = read.filter((b) => b.page_count).sort((a, b) => a.page_count! - b.page_count!)
@@ -165,23 +192,28 @@ export function personalStats(books: PersonalBook[]): PersonalStats {
 
   const dated = read.filter((b) => b.publish_year).sort((a, b) => a.publish_year! - b.publish_year!)
   const medianYear = dated.length ? dated[Math.floor(dated.length / 2)].publish_year! : null
-  const byDecade = new Map<number, number>()
+  const byDecade = new Map<number, PersonalBook[]>()
   for (const b of dated) {
     // Everything before 1900 shares one bar.
     const decade = b.publish_year! < 1900 ? 1890 : Math.floor(b.publish_year! / 10) * 10
-    byDecade.set(decade, (byDecade.get(decade) ?? 0) + 1)
+    byDecade.set(decade, [...(byDecade.get(decade) ?? []), b])
   }
   const decades = [...byDecade.entries()]
     .sort((a, b) => a[0] - b[0])
-    .map(([decade, count]) => ({ label: decade === 1890 ? 'Pre-1900' : `${decade}s`, count }))
+    .map(([decade, list]) => ({
+      label: decade === 1890 ? 'Pre-1900' : `${decade}s`,
+      count: list.length,
+      books: [...list].sort(byStars),
+    }))
 
-  const byAuthor = new Map<string, { name: string; count: number }>()
+  const byAuthor = new Map<string, { name: string; count: number; books: PersonalBook[] }>()
   for (const b of read) {
     const name = b.author?.replace(/\s+/g, ' ').trim()
     if (!name) continue
     const key = name.toLowerCase().replace(/[^a-z]/g, '')
-    const entry = byAuthor.get(key) ?? { name, count: 0 }
+    const entry = byAuthor.get(key) ?? { name, count: 0, books: [] }
     entry.count += 1
+    entry.books.push(b)
     byAuthor.set(key, entry)
   }
   const authors = [...byAuthor.values()]
@@ -191,9 +223,19 @@ export function personalStats(books: PersonalBook[]): PersonalStats {
   const traits: ReaderTrait[] = []
   if (averagePages !== null && sized.length >= 5) {
     if (averagePages >= 430)
-      traits.push({ emoji: '🧱', name: 'Doorstop hauler', why: `${averagePages} pages on average` })
+      traits.push({
+        emoji: '🧱',
+        name: 'Doorstop hauler',
+        why: `${averagePages} pages on average`,
+        books: [...sized].reverse().slice(0, 10),
+      })
     else if (averagePages <= 270)
-      traits.push({ emoji: '⚡', name: 'Short and sharp', why: `${averagePages} pages on average` })
+      traits.push({
+        emoji: '⚡',
+        name: 'Short and sharp',
+        why: `${averagePages} pages on average`,
+        books: sized.slice(0, 10),
+      })
   }
   if (averageRating !== null && ratings.length >= 5) {
     if (averageRating >= 4.2)
@@ -214,6 +256,7 @@ export function personalStats(books: PersonalBook[]): PersonalStats {
         emoji: '💎',
         name: 'Five stars are earned',
         why: `only ${ratingCounts[4]} of ${ratings.length} got one`,
+        books: ratingBooks[4],
       })
   }
   if (medianYear !== null && dated.length >= 5) {
@@ -242,6 +285,7 @@ export function personalStats(books: PersonalBook[]): PersonalStats {
       emoji: '🔁',
       name: 'Completionist',
       why: `${authors[0].count} by ${authors[0].name}`,
+      books: authors[0].books,
     })
   if (read.length >= 10 && byAuthor.size / read.length >= 0.97)
     traits.push({
@@ -299,6 +343,7 @@ export function personalStats(books: PersonalBook[]): PersonalStats {
     rated: ratings.length,
     averageRating,
     ratingCounts,
+    ratingBooks: ratingBooks.map((list) => [...list].sort(byStars)),
     pages,
     averagePages,
     longest: sized[sized.length - 1] ?? null,
@@ -313,4 +358,12 @@ export function personalStats(books: PersonalBook[]): PersonalStats {
     traits,
     insights,
   }
+}
+
+/**
+ * An imported book our own search couldn't place (or that has no cover), so
+ * it's missing the details the others have. Its owner can match it by hand.
+ */
+export function needsMatch(book: PersonalBook): boolean {
+  return !book.cover_url || (book.source === 'goodreads' && !book.open_library_id)
 }

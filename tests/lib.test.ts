@@ -72,6 +72,7 @@ test('a book the club has not read lights up its own tab', async () => {
   assert.equal(tabFor('/profile', tabs), null)
   assert.equal(tabFor('/club', tabs), '/club')
   assert.equal(tabFor('/members/abc', tabs), '/club')
+  assert.equal(tabFor('/personals/abc', tabs), '/club')
 })
 
 test('page count falls back to the editions, reading text like "320 p."', async () => {
@@ -233,7 +234,9 @@ test('personal stats come from the books, not from when they were logged', async
   assert.equal(stats.pages, 3600)
   assert.equal(stats.averagePages, 600)
   assert.deepEqual(stats.ratingCounts, [0, 0, 0, 0, 6])
-  assert.deepEqual(stats.authors[0], { name: 'Stephen King', count: 4 })
+  assert.equal(stats.authors[0].name, 'Stephen King')
+  assert.equal(stats.authors[0].books.length, 4)
+  assert.equal(stats.ratingBooks[4].length, 6)
   const names = stats.traits.map((t: { name: string }) => t.name)
   assert.ok(
     names.includes('Doorstop hauler') &&

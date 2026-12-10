@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/supabase/user'
 import Avatar from '@/components/Avatar'
+import BadgeToken from '@/components/BadgeToken'
 import BookCover from '@/components/BookCover'
 import CountUp from '@/components/CountUp'
 import Fold from '@/components/Fold'
@@ -265,14 +266,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               {badges
                 .filter((badge) => badge.earned)
                 .map((badge) => (
-                  <span
-                    key={badge.key}
-                    title={`${badge.name}: ${badge.detail ?? badge.how}`}
-                    className="flex size-9 items-center justify-center rounded-full border-2 border-ink bg-sun text-lg shadow-[0_2px_0_0_var(--color-ink)]"
-                  >
-                    <span aria-hidden>{badge.emoji}</span>
-                    <span className="sr-only">{badge.name}</span>
-                  </span>
+                  <BadgeToken key={badge.key} badge={badge} />
                 ))}
               <span className="ml-1 inline-flex items-center gap-1 rounded-full border-2 border-stone-300 px-2.5 py-1 text-xs font-extrabold text-stone-600 group-open/badges:border-ink group-open/badges:text-ink">
                 {earnedCount} of {badges.length} badges

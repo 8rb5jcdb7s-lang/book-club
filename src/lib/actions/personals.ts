@@ -22,6 +22,10 @@ function friendly(error: { message: string; code?: string }): string {
   return 'Couldn’t save that. Try again in a moment.'
 }
 
+// 42703 / PGRST204: a column that a later migration adds isn't there yet.
+const missingColumn = (error: { code?: string }) =>
+  error.code === '42703' || error.code === 'PGRST204'
+
 async function signedIn() {
   const supabase = await createClient()
   const {
@@ -62,7 +66,7 @@ export async function addPersonalBook(
   const details = match ? await bookDetails(match).catch(() => null) : null
   const cleaned = cleanFields(fields)
 
-  const { error } = await supabase.from('personal_books').insert({
+  const row = {
     user_id: user.id,
     title,
     author: details?.author ?? match?.author ?? null,
@@ -73,7 +77,11 @@ export async function addPersonalBook(
     ...cleaned,
     date_finished: cleaned.status === 'read' ? (cleaned.date_finished ?? todayStr()) : null,
     source: 'manual',
-  })
+  }
+  const extras = { synopsis: details?.synopsis ?? null, genre: details?.genre ?? null }
+  let { error } = await supabase.from('personal_books').insert({ ...row, ...extras })
+  // Before the synopsis and genre columns exist, save the rest.
+  if (error && missingColumn(error)) ({ error } = await supabase.from('personal_books').insert(row))
   if (error) return { error: friendly(error) }
 
   revalidatePath('/members', 'layout')
@@ -150,7 +158,12 @@ export async function importGoodreadsBooks(
       const match = await matchImportedBook(String(b.title), b.author).catch(() => null)
       const title = String(b.title)
       const author = b.author
+      // Everything our own search would fill in for it: synopsis, genre, cover.
+      const details = match
+        ? await bookDetails({ ...match, title, author }).catch(() => null)
+        : null
       const found =
+        details?.coverUrl ??
         (await lookUpCover(title, author).catch(() => null)) ??
         (match?.coverId ? `https://covers.openlibrary.org/b/id/${match.coverId}-L.jpg` : null)
       return {
@@ -171,6 +184,8 @@ export async function importGoodreadsBooks(
         rating: b.rating !== null && b.rating >= 1 && b.rating <= 5 ? b.rating : null,
         date_finished: b.status === 'read' ? b.date_finished : null,
         source: 'goodreads',
+        ...(details?.synopsis ? { synopsis: details.synopsis } : {}),
+        ...(details?.genre ? { genre: details.genre } : {}),
         updated_at: new Date().toISOString(),
         ...(includeReviews ? { note: b.review ? String(b.review).slice(0, 2000) : null } : {}),
       }
@@ -178,9 +193,20 @@ export async function importGoodreadsBooks(
   )
   if (rows.length === 0) return { saved: 0, clubReads }
 
-  const { error } = await supabase
-    .from('personal_books')
-    .upsert(rows, { onConflict: 'user_id,goodreads_book_id' })
+  const save = (list: object[]) =>
+    supabase.from('personal_books').upsert(list, { onConflict: 'user_id,goodreads_book_id' })
+  // Rows in one upsert must all carry the same columns.
+  const full = rows.map((r) => ({ synopsis: null, genre: null, ...r }))
+  let { error } = await save(full)
+  if (error && missingColumn(error)) {
+    const bare = full.map((r) => {
+      const copy: Record<string, unknown> = { ...r }
+      delete copy.synopsis
+      delete copy.genre
+      return copy
+    })
+    ;({ error } = await save(bare))
+  }
   if (error) return { error: friendly(error) }
 
   revalidatePath('/members', 'layout')
@@ -199,5 +225,40 @@ export async function removeGoodreadsImport(): Promise<Result> {
   if (error) return { error: friendly(error) }
 
   revalidatePath('/members', 'layout')
+  return undefined
+}
+
+/**
+ * Swaps a personal book for the one picked from our own search: its title,
+ * author, cover and details. The member's rating, dates and note are kept.
+ * For imported books the automatic matching couldn't place.
+ */
+export async function rematchPersonalBook(id: string, match: BookMatch): Promise<Result> {
+  const { supabase, user } = await signedIn()
+  if (!user) return { error: 'Sign in first.' }
+  if (!match?.key || !match.title) return { error: 'Pick a book from the list.' }
+
+  const details = await bookDetails(match).catch(() => null)
+  const row = {
+    title: match.title.slice(0, 300),
+    author: details?.author ?? match.author ?? null,
+    open_library_id: match.key,
+    updated_at: new Date().toISOString(),
+    // Only replace what the search actually knows.
+    ...(details?.coverUrl ? { cover_url: details.coverUrl } : {}),
+    ...((details?.pageCount ?? match.pageCount)
+      ? { page_count: details?.pageCount ?? match.pageCount }
+      : {}),
+    ...(match.year && match.year > 0 && match.year <= 2100 ? { publish_year: match.year } : {}),
+  }
+  const extras = { synopsis: details?.synopsis ?? null, genre: details?.genre ?? null }
+  const update = (values: object) =>
+    supabase.from('personal_books').update(values).eq('id', id).eq('user_id', user.id)
+  let { error } = await update({ ...row, ...extras })
+  if (error && missingColumn(error)) ({ error } = await update(row))
+  if (error) return { error: friendly(error) }
+
+  revalidatePath('/members', 'layout')
+  revalidatePath(`/personals/${id}`)
   return undefined
 }

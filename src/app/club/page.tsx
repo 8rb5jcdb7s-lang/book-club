@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import Avatar from '@/components/Avatar'
+import BadgeToken from '@/components/BadgeToken'
 import BookCover from '@/components/BookCover'
 import { formatDate } from '@/lib/dates'
 import { memberBadges, type Vote } from '@/lib/funStats'
@@ -297,14 +298,7 @@ export default async function ClubPage() {
                 {badges.length > 0 && (
                   <div className="mt-auto flex flex-wrap items-center gap-1.5">
                     {badges.slice(0, 7).map((badge) => (
-                      <span
-                        key={badge.key}
-                        title={badge.name}
-                        className="flex size-7 items-center justify-center rounded-full border-2 border-ink bg-sun text-sm"
-                      >
-                        <span aria-hidden>{badge.emoji}</span>
-                        <span className="sr-only">{badge.name}</span>
-                      </span>
+                      <BadgeToken key={badge.key} badge={badge} small />
                     ))}
                     {badges.length > 7 && (
                       <span className="text-xs font-extrabold text-stone-500">

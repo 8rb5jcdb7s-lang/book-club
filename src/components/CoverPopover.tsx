@@ -29,6 +29,7 @@ export default function CoverPopover({
   as: Tag = 'div',
   books,
   title,
+  hrefBase = '/books',
   className = '',
   children,
 }: {
@@ -36,6 +37,8 @@ export default function CoverPopover({
   books: PopoverBook[]
   /** What the covers have in common, e.g. the genre or month. */
   title: string
+  /** Where each cover leads: the club's book pages unless told otherwise. */
+  hrefBase?: string
   className?: string
   children: React.ReactNode
 }) {
@@ -145,7 +148,7 @@ export default function CoverPopover({
             {shown.map((book, i) => (
               <Link
                 key={book.id}
-                href={`/books/${book.id}`}
+                href={`${hrefBase}/${book.id}`}
                 title={book.title}
                 className="cover-pop block transition-transform duration-150 hover:z-10 hover:[transform:translateY(-4px)_scale(1.12)]"
                 style={

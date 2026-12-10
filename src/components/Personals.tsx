@@ -19,21 +19,25 @@ export default async function Personals({
   isMe: boolean
 }) {
   const supabase = await createClient()
-  const [{ data, error }, { data: club }] = await Promise.all([
+  const columns =
+    'id, user_id, title, author, cover_url, page_count, publish_year, status, rating, date_started, date_finished, note, source, created_at, open_library_id'
+  const load = (extra: string) =>
     supabase
       .from('personal_books')
-      .select(
-        'id, user_id, title, author, cover_url, page_count, publish_year, status, rating, date_started, date_finished, note, source, created_at'
-      )
+      .select(columns + extra)
       .eq('user_id', memberId)
-      .limit(2000),
+      .limit(2000)
+  const [first, { data: club }] = await Promise.all([
+    load(', synopsis, genre'),
     supabase.from('books').select('title, author, status, date_started, created_at'),
   ])
+  // Before the synopsis and genre columns exist, carry on without them.
+  const { data, error } = first.error ? await load('') : first
   if (error) return null
 
   // A book read with the club lives in the club's history, not here.
   const books = withoutClubReads(
-    (data as PersonalBook[] | null) ?? [],
+    (data as unknown as PersonalBook[] | null) ?? [],
     (club as ClubRead[] | null) ?? []
   )
   if (books.length === 0 && !isMe) return null

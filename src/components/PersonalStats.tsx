@@ -1,15 +1,32 @@
+import CoverPopover, { type PopoverBook } from '@/components/CoverPopover'
 import { personalStats, type PersonalBook } from '@/lib/personals'
 
-function Bars({ rows }: { rows: { label: string; count: number }[] }) {
+// Only what the pop-up needs crosses to the browser.
+const slim = (books: PersonalBook[]): PopoverBook[] =>
+  books.map(({ id, title, author, cover_url }) => ({ id, title, author, cover_url }))
+
+function Bars({
+  rows,
+}: {
+  rows: { label: string; count: number; title: string; books: PersonalBook[] }[]
+}) {
   const most = Math.max(1, ...rows.map((r) => r.count))
   return (
     <ul className="space-y-1.5">
       {rows.map((row) => (
-        <li key={row.label} className="flex items-center gap-2 text-xs font-bold text-stone-600">
+        <CoverPopover
+          as="li"
+          key={row.label}
+          books={slim(row.books)}
+          title={row.title}
+          hrefBase="/personals"
+          className="group/bar flex items-center gap-2 rounded-lg text-xs font-bold text-stone-600 hover:text-ink"
+        >
           <span className="w-16 shrink-0 text-right">{row.label}</span>
           <span className="h-4 flex-1">
             <span
-              className="block h-full min-w-[2px] rounded-full border-2 border-ink bg-sun"
+              data-popover-anchor
+              className="block h-full transition-colors group-hover/bar:bg-amber-400 min-w-[2px] rounded-full border-2 border-ink bg-sun"
               style={{
                 width: `${(row.count / most) * 100}%`,
                 visibility: row.count ? 'visible' : 'hidden',
@@ -17,7 +34,7 @@ function Bars({ rows }: { rows: { label: string; count: number }[] }) {
             />
           </span>
           <span className="w-6 shrink-0 tabular-nums">{row.count}</span>
-        </li>
+        </CoverPopover>
       ))}
     </ul>
   )
@@ -66,11 +83,18 @@ export default function PersonalStats({ books, isMe }: { books: PersonalBook[]; 
       {stats.traits.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {stats.traits.map((trait) => (
-            <li key={trait.name} className="chip bg-sun px-3 py-1.5 text-sm">
+            <CoverPopover
+              as="li"
+              key={trait.name}
+              books={slim(trait.books ?? [])}
+              title={trait.name}
+              hrefBase="/personals"
+              className="chip bg-sun px-3 py-1.5 text-sm"
+            >
               <span aria-hidden>{trait.emoji}</span>{' '}
               <span className="font-extrabold">{trait.name}</span>
               <span className="font-bold text-stone-600"> · {trait.why}</span>
-            </li>
+            </CoverPopover>
           ))}
         </ul>
       )}
@@ -93,6 +117,8 @@ export default function PersonalStats({ books, isMe }: { books: PersonalBook[]; 
               rows={[5, 4, 3, 2, 1].map((n) => ({
                 label: '★'.repeat(n),
                 count: stats.ratingCounts[n - 1],
+                title: `${n}-star reads`,
+                books: stats.ratingBooks[n - 1],
               }))}
             />
           </div>
@@ -100,7 +126,7 @@ export default function PersonalStats({ books, isMe }: { books: PersonalBook[]; 
         {stats.decades.length > 1 && (
           <div>
             <p className="label mb-2">When the books were written</p>
-            <Bars rows={stats.decades} />
+            <Bars rows={stats.decades.map((d) => ({ ...d, title: `Written in the ${d.label}` }))} />
           </div>
         )}
         {stats.authors.length > 0 && stats.authors[0].count > 1 && (
@@ -109,7 +135,12 @@ export default function PersonalStats({ books, isMe }: { books: PersonalBook[]; 
             <Bars
               rows={stats.authors
                 .filter((a) => a.count > 1)
-                .map((a) => ({ label: a.name.split(' ').pop() ?? a.name, count: a.count }))}
+                .map((a) => ({
+                  label: a.name.split(' ').pop() ?? a.name,
+                  count: a.count,
+                  title: `By ${a.name}`,
+                  books: a.books,
+                }))}
             />
             <p className="hint mt-2">{stats.distinctAuthors} different authors in all.</p>
           </div>
@@ -119,13 +150,19 @@ export default function PersonalStats({ books, isMe }: { books: PersonalBook[]; 
             <p className="label mb-2">The extremes</p>
             <dl className="space-y-1.5 text-sm">
               {extremes.map((x) => (
-                <div key={x.label} className="flex gap-2">
+                <CoverPopover
+                  key={x.label}
+                  books={slim([x.book])}
+                  title={`${x.label}: ${x.detail}`}
+                  hrefBase="/personals"
+                  className="flex gap-2 rounded-lg"
+                >
                   <dt className="w-16 shrink-0 text-xs font-extrabold text-stone-500">{x.label}</dt>
                   <dd className="min-w-0">
                     <span className="font-serif font-semibold text-ink">{x.book.title}</span>
                     <span className="text-stone-500"> · {x.detail}</span>
                   </dd>
-                </div>
+                </CoverPopover>
               ))}
             </dl>
           </div>
