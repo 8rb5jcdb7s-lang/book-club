@@ -1214,27 +1214,28 @@ export default async function StatsPage({
               )}
               <ul className="gap-4 sm:columns-2 lg:columns-3">
                 {quotesWithContext.map((quote) => (
-                  <li
-                    key={quote.id}
-                    className="card mb-5 break-inside-avoid bg-amber-50 p-4"
-                  >
-                    <blockquote className="font-serif leading-relaxed text-stone-800 italic">
-                      “{quote.quote_text}”
-                    </blockquote>
-                    <p className="mt-2 text-xs text-stone-500">
-                      <Link href={`/books/${quote.book_id}`} className="font-medium hover:underline">
-                        {quote.bookTitle}
-                      </Link>
-                      {quote.page_number ? `, p. ${quote.page_number}` : ''} · saved by{' '}
-                      {quote.authorName}
-                    </p>
-                    {quoteReactions && (
-                      <ReactionBar
-                        target={{ quoteId: quote.id }}
-                        reactions={quoteReactions[quote.id] ?? []}
-                        className="mt-3"
-                      />
-                    )}
+                  // The gap is padding, not margin, so each card's shadow stays with
+                  // it instead of spilling into the top of the next column.
+                  <li key={quote.id} className="break-inside-avoid pb-5">
+                    <div className="card bg-amber-50 p-4">
+                      <blockquote className="font-serif leading-relaxed text-stone-800 italic">
+                        “{quote.quote_text}”
+                      </blockquote>
+                      <p className="mt-2 text-xs text-stone-500">
+                        <Link href={`/books/${quote.book_id}`} className="font-medium hover:underline">
+                          {quote.bookTitle}
+                        </Link>
+                        {quote.page_number ? `, p. ${quote.page_number}` : ''} · saved by{' '}
+                        {quote.authorName}
+                      </p>
+                      {quoteReactions && (
+                        <ReactionBar
+                          target={{ quoteId: quote.id }}
+                          reactions={quoteReactions[quote.id] ?? []}
+                          className="mt-3"
+                        />
+                      )}
+                    </div>
                   </li>
                 ))}
               </ul>
