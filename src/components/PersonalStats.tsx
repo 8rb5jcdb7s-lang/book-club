@@ -12,7 +12,7 @@ function Bars({
 }) {
   const most = Math.max(1, ...rows.map((r) => r.count))
   return (
-    <ul className="space-y-1.5">
+    <ul>
       {rows.map((row) => (
         <CoverPopover
           as="li"
@@ -20,7 +20,8 @@ function Bars({
           books={slim(row.books)}
           title={row.title}
           hrefBase="/personals"
-          className="group/bar flex items-center gap-2 rounded-lg text-xs font-bold text-stone-600 hover:text-ink"
+          passThrough
+          className="group/bar flex items-center gap-2 rounded-lg py-[3px] text-xs font-bold text-stone-600 hover:text-ink"
         >
           <span className="w-16 shrink-0 text-right">{row.label}</span>
           <span className="h-4 flex-1">

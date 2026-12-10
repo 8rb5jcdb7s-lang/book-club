@@ -93,11 +93,17 @@ const plainTitle = (title: string) =>
     .replace(/^(the|a|an) /, '')
     .trim()
 
-/** Whether two entries, from anyone's list or the club's, are the same book. */
-export function sameBook(
-  a: { title: string; author: string | null },
-  b: { title: string; author: string | null }
-): boolean {
+type BookIdentity = { title: string; author: string | null; open_library_id?: string | null }
+
+/**
+ * Whether two entries, from anyone's list or the club's, are the same book.
+ * People pick different editions, so nothing as narrow as an ISBN is used:
+ * the catalogue's id for the *work* settles it when both have one and they
+ * agree (which also joins a book to its UK or original title), and otherwise
+ * the title and author do, compared loosely (subtitles, accents, name order).
+ */
+export function sameBook(a: BookIdentity, b: BookIdentity): boolean {
+  if (a.open_library_id && a.open_library_id === b.open_library_id) return true
   if (plainTitle(a.title) !== plainTitle(b.title)) return false
   return !a.author || !b.author || sameAuthor(a.author, [b.author])
 }

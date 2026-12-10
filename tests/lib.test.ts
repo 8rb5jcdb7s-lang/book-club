@@ -311,3 +311,15 @@ test('titles and authors are tidied to one house style', async () => {
   ]
   for (const [raw, want] of authors) assert.equal(tidyAuthor(raw), want)
 })
+
+test('the same book is recognised across editions and titles', async () => {
+  const { sameBook } = await import('../src/lib/personals.ts')
+  const mine = { title: "Smilla's Sense of Snow", author: 'Peter Høeg', open_library_id: '/works/OL258333W' }
+  // Same work under its UK title.
+  assert.ok(sameBook(mine, { title: "Miss Smilla's Feeling for Snow", author: 'Peter Hoeg', open_library_id: '/works/OL258333W' }))
+  // A duplicate catalogue record, or no id at all: title and author decide.
+  assert.ok(sameBook(mine, { title: 'Smilla’s Sense of Snow: A Novel', author: 'Peter Hoeg', open_library_id: '/works/OL27435400W' }))
+  assert.ok(sameBook(mine, { title: "Smilla's sense of snow", author: null }))
+  assert.ok(!sameBook(mine, { title: "Smilla's Sense of Snow", author: 'Karin Trolle' }))
+  assert.ok(!sameBook({ title: 'Intermezzo', author: 'Sally Rooney' }, { title: 'Normal People', author: 'Sally Rooney' }))
+})

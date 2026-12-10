@@ -30,6 +30,7 @@ export default function CoverPopover({
   books,
   title,
   hrefBase = '/books',
+  passThrough = false,
   className = '',
   children,
 }: {
@@ -39,6 +40,13 @@ export default function CoverPopover({
   title: string
   /** Where each cover leads: the club's book pages unless told otherwise. */
   hrefBase?: string
+  /**
+   * For rows packed close together (a histogram): the pop-up lets the pointer
+   * through and closes at once, so sweeping down the rows flips from one to
+   * the next without the pop-up getting in the way. Its covers aren't
+   * clickable then; the rows themselves are the thing to explore.
+   */
+  passThrough?: boolean
   className?: string
   children: React.ReactNode
 }) {
@@ -77,7 +85,7 @@ export default function CoverPopover({
   function hideSoon() {
     if (closeTimer.current) clearTimeout(closeTimer.current)
     // A short grace period, so the pointer can travel from the bar to a cover.
-    closeTimer.current = setTimeout(() => setPlacement(null), 140)
+    closeTimer.current = setTimeout(() => setPlacement(null), passThrough ? 0 : 140)
   }
 
   // The popover is pinned to where the bar was when it opened, so it closes
@@ -128,7 +136,7 @@ export default function CoverPopover({
       {placement && (
         <span
           role="tooltip"
-          className="cover-popover fixed z-50 block cursor-default rounded-3xl border-2 border-ink bg-white text-left shadow-[0_5px_0_0_var(--color-ink)]"
+          className={`cover-popover fixed z-50 block cursor-default ${passThrough ? 'pointer-events-none' : ''} rounded-3xl border-2 border-ink bg-white text-left shadow-[0_5px_0_0_var(--color-ink)]`}
           style={{
             left: placement.left,
             top: placement.top,
