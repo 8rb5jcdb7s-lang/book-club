@@ -6,6 +6,7 @@ import { getSessionUser } from '@/lib/supabase/user'
 import Avatar from '@/components/Avatar'
 import BookCover from '@/components/BookCover'
 import CountUp from '@/components/CountUp'
+import Fold from '@/components/Fold'
 import Personals from '@/components/Personals'
 import ScoreBadge from '@/components/ScoreBadge'
 import { formatDate, todayStr } from '@/lib/dates'
@@ -88,7 +89,11 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
       .filter((r) => r.book_id === bookId && r.user_id !== member.id && r.rating !== null)
       .map((r) => r.rating as number)
   const ranked = scored
-    .map((r) => ({ rating: r.rating, book: bookById.get(r.book_id)!, others: average(othersOn(r.book_id)) }))
+    .map((r) => ({
+      rating: r.rating,
+      book: bookById.get(r.book_id)!,
+      others: average(othersOn(r.book_id)),
+    }))
     .sort((a, b) => b.rating - a.rating || a.book.title.localeCompare(b.book.title))
   const unfinished = allRatings
     .filter((r) => r.user_id === member.id && r.rating === null && r.did_not_finish)
@@ -110,7 +115,9 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
       ? byLead[byLead.length - 1]
       : null
   const outliers = [
-    ...(lovedMore ? [{ label: 'Loved it more than anyone', take: lovedMore, tone: 'bg-violet-100' }] : []),
+    ...(lovedMore
+      ? [{ label: 'Loved it more than anyone', take: lovedMore, tone: 'bg-violet-100' }]
+      : []),
     ...(lovedLess ? [{ label: 'Wasn’t having it', take: lovedLess, tone: 'bg-orange-100' }] : []),
   ]
 
@@ -143,7 +150,9 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
     .map((book) => ({
       book,
       average: average(
-        allRatings.filter((r) => r.book_id === book.id && r.rating !== null).map((r) => r.rating as number)
+        allRatings
+          .filter((r) => r.book_id === book.id && r.rating !== null)
+          .map((r) => r.rating as number)
       ),
     }))
   const pickScores = picks.filter((p) => p.average !== null).map((p) => p.average as number)
@@ -160,7 +169,9 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
         .map((r) => Math.abs((r.rating as number) - mine.get(r.book_id)!))
       return { other, shared: gaps.length, gap: average(gaps) }
     })
-    .filter((t): t is { other: Profile; shared: number; gap: number } => t.gap !== null && t.shared >= 2)
+    .filter(
+      (t): t is { other: Profile; shared: number; gap: number } => t.gap !== null && t.shared >= 2
+    )
     .sort((a, b) => a.gap - b.gap)
   const twin = taste[0] ?? null
   const opposite = taste.length > 1 ? taste[taste.length - 1] : null
@@ -188,10 +199,18 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
 
   const critic = criticGap !== null ? criticLabel(criticGap) : null
   const tiles: { label: string; value: number; decimals: number }[] = [
-    { label: ranked.length === 1 ? 'book rated' : 'books rated', value: ranked.length, decimals: 0 },
-    ...(averageGiven !== null ? [{ label: 'average score given', value: averageGiven, decimals: 1 }] : []),
+    {
+      label: ranked.length === 1 ? 'book rated' : 'books rated',
+      value: ranked.length,
+      decimals: 0,
+    },
+    ...(averageGiven !== null
+      ? [{ label: 'average score given', value: averageGiven, decimals: 1 }]
+      : []),
     { label: picks.length === 1 ? 'pick' : 'picks', value: picks.length, decimals: 0 },
-    ...(averagePick !== null ? [{ label: 'club average for their picks', value: averagePick, decimals: 1 }] : []),
+    ...(averagePick !== null
+      ? [{ label: 'club average for their picks', value: averagePick, decimals: 1 }]
+      : []),
   ]
 
   return (
@@ -201,7 +220,13 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
         <div className="h-20 border-b-2 border-ink bg-sun sm:h-24" />
         <div className="px-5 pb-5 sm:px-7 sm:pb-6">
           <div className="-mt-12 flex flex-wrap items-end justify-between gap-3 sm:-mt-14">
-            <Avatar name={member.display_name} url={member.avatar_url} size={28} showTooltip={false} sticker />
+            <Avatar
+              name={member.display_name}
+              url={member.avatar_url}
+              size={28}
+              showTooltip={false}
+              sticker
+            />
             {isMe && (
               <Link href="/profile" className="btn btn-secondary btn-sm">
                 Edit profile &amp; settings
@@ -223,7 +248,9 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
             )
           )}
           <div className="mt-3 flex flex-wrap gap-2">
-            <span className="chip bg-white">In the club since {formatDate(member.created_at.slice(0, 10))}</span>
+            <span className="chip bg-white">
+              In the club since {formatDate(member.created_at.slice(0, 10))}
+            </span>
             {critic && <span className="chip bg-amber-100">{critic.title}</span>}
             {favoriteGenre && <span className="chip bg-sky-100">Loves {favoriteGenre.genre}</span>}
             {race && race.firsts > 0 && (
@@ -232,8 +259,92 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               </span>
             )}
           </div>
+          {/* Badges: the earned ones as little tokens, the full set in a drop-down */}
+          <details className="group/badges mt-4">
+            <summary className="flex cursor-pointer list-none flex-wrap items-center gap-1.5 [&::-webkit-details-marker]:hidden">
+              {badges
+                .filter((badge) => badge.earned)
+                .map((badge) => (
+                  <span
+                    key={badge.key}
+                    title={`${badge.name}: ${badge.detail ?? badge.how}`}
+                    className="flex size-9 items-center justify-center rounded-full border-2 border-ink bg-sun text-lg shadow-[0_2px_0_0_var(--color-ink)]"
+                  >
+                    <span aria-hidden>{badge.emoji}</span>
+                    <span className="sr-only">{badge.name}</span>
+                  </span>
+                ))}
+              <span className="ml-1 inline-flex items-center gap-1 rounded-full border-2 border-stone-300 px-2.5 py-1 text-xs font-extrabold text-stone-600 group-open/badges:border-ink group-open/badges:text-ink">
+                {earnedCount} of {badges.length} badges
+                <svg
+                  viewBox="0 0 20 20"
+                  aria-hidden="true"
+                  className="size-3 transition-transform group-open/badges:rotate-180"
+                >
+                  <path
+                    d="m5 7.500 5 5 5-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.400"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+            </summary>
+            <div className="pt-4">
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[...badges.filter((x) => x.earned), ...badges.filter((x) => !x.earned)].map(
+                  (badge, i) => (
+                    <li
+                      key={badge.key}
+                      title={badge.how}
+                      className={`flex flex-col items-center rounded-2xl border-2 px-2 py-3 text-center ${
+                        badge.earned
+                          ? 'rise-in border-ink bg-white shadow-[0_3px_0_0_var(--color-ink)]'
+                          : 'border-dashed border-stone-300'
+                      }`}
+                      style={badge.earned ? { animationDelay: `${i * 60}ms` } : undefined}
+                    >
+                      <span
+                        aria-hidden
+                        className={`flex size-12 items-center justify-center rounded-full border-2 text-2xl ${
+                          badge.earned
+                            ? 'border-ink bg-sun'
+                            : 'border-stone-300 bg-stone-100 opacity-50 grayscale'
+                        }`}
+                      >
+                        {badge.emoji}
+                      </span>
+                      <p
+                        className={`mt-2 text-sm font-extrabold ${badge.earned ? 'text-ink' : 'text-stone-400'}`}
+                      >
+                        {badge.name}
+                      </p>
+                      <p
+                        className={`mt-0.5 line-clamp-2 text-xs ${badge.earned ? 'text-stone-600' : 'text-stone-400'}`}
+                      >
+                        {badge.earned ? (badge.detail ?? badge.how) : badge.how}
+                      </p>
+                    </li>
+                  )
+                )}
+              </ul>
+            </div>
+          </details>
         </div>
       </section>
+
+      {/* The main event: what they read outside the club */}
+      <Personals memberId={member.id} firstName={firstName} isMe={isMe} />
+
+      {/* Everything from the books read together, tucked into drop-downs */}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 pt-2">
+        <h2 className="section-title">In the club</h2>
+        <Link href="/club" className="text-sm font-bold text-accent hover:underline">
+          Everyone in the club →
+        </Link>
+      </div>
 
       {/* Numbers */}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -264,58 +375,20 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
             <p className="eyebrow text-accent">Right now</p>
             <p className="font-serif text-lg leading-snug font-semibold text-ink">
               {currentFinish
-                ? `Finished ${current.title} on ${formatDate(todayStr(new Date(currentFinish.finished_at)), {
-                    withYear: false,
-                  })}`
+                ? `Finished ${current.title} on ${formatDate(
+                    todayStr(new Date(currentFinish.finished_at)),
+                    {
+                      withYear: false,
+                    }
+                  )}`
                 : `Still reading ${current.title}`}
             </p>
           </div>
         </Link>
       )}
 
-      {/* Fun facts about how they read */}
-      {/* Badges */}
-      <section>
-        <div className="mb-3 flex items-baseline justify-between gap-3">
-          <h2 className="section-title">Badges</h2>
-          <p className="text-sm text-stone-500">
-            {earnedCount} of {badges.length} earned
-          </p>
-        </div>
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[...badges.filter((x) => x.earned), ...badges.filter((x) => !x.earned)].map((badge, i) => (
-            <li
-              key={badge.key}
-              title={badge.how}
-              className={`flex flex-col items-center rounded-2xl border-2 px-2 py-3 text-center ${
-                badge.earned
-                  ? 'rise-in border-ink bg-white shadow-[0_3px_0_0_var(--color-ink)]'
-                  : 'border-dashed border-stone-300'
-              }`}
-              style={badge.earned ? { animationDelay: `${i * 60}ms` } : undefined}
-            >
-              <span
-                aria-hidden
-                className={`flex size-12 items-center justify-center rounded-full border-2 text-2xl ${
-                  badge.earned ? 'border-ink bg-sun' : 'border-stone-300 bg-stone-100 opacity-50 grayscale'
-                }`}
-              >
-                {badge.emoji}
-              </span>
-              <p className={`mt-2 text-sm font-extrabold ${badge.earned ? 'text-ink' : 'text-stone-400'}`}>
-                {badge.name}
-              </p>
-              <p className={`mt-0.5 line-clamp-2 text-xs ${badge.earned ? 'text-stone-600' : 'text-stone-400'}`}>
-                {badge.earned ? (badge.detail ?? badge.how) : badge.how}
-              </p>
-            </li>
-          ))}
-        </ul>
-      </section>
-
       {(critic || twin || outliers.length > 0 || race || scored.length > 0) && (
-        <section>
-          <h2 className="section-title mb-3">Reader report</h2>
+        <Fold title="Reader report" hint={critic?.title ?? null}>
           <ul className="grid gap-3 sm:grid-cols-2">
             {critic && (
               <li className="rounded-2xl border-2 border-ink bg-amber-100 p-4">
@@ -340,8 +413,8 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                       {twin.other.display_name}
                     </p>
                     <p className="text-sm text-stone-700">
-                      {twin.gap < 0.05 ? 'Identical scores' : `${twin.gap.toFixed(1)} points apart`} across{' '}
-                      {twin.shared} books
+                      {twin.gap < 0.05 ? 'Identical scores' : `${twin.gap.toFixed(1)} points apart`}{' '}
+                      across {twin.shared} books
                     </p>
                   </div>
                 </div>
@@ -372,21 +445,24 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
             {outliers.map(({ label, take, tone }) => (
               <li key={label} className={`rounded-2xl border-2 border-ink p-4 ${tone}`}>
                 <p className="eyebrow">{label}</p>
-                <Link href={`/books/${take.book.id}`} className="group mt-1.5 flex items-center gap-3">
+                <Link
+                  href={`/books/${take.book.id}`}
+                  className="group mt-1.5 flex items-center gap-3"
+                >
                   <BookCover
                     coverUrl={take.book.cover_url}
                     title={take.book.title}
                     author={take.book.author}
                     className="aspect-[2/3] w-11 shrink-0"
-            size="sm"
+                    size="sm"
                   />
                   <div className="min-w-0">
                     <p className="line-clamp-2 font-serif text-lg leading-snug font-semibold text-ink group-hover:underline">
                       {take.book.title}
                     </p>
                     <p className="text-sm text-stone-700">
-                      Gave it {Number.isInteger(take.rating) ? take.rating : take.rating.toFixed(1)}; everyone
-                      else averaged {take.others!.toFixed(1)}
+                      Gave it {Number.isInteger(take.rating) ? take.rating : take.rating.toFixed(1)}
+                      ; everyone else averaged {take.others!.toFixed(1)}
                     </p>
                   </div>
                 </Link>
@@ -402,11 +478,14 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                         className={`grow-y block rounded-t-md ${n > 0 ? 'border-2 border-b-0 border-ink' : ''}`}
                         style={{
                           height: n > 0 ? `${Math.max(12, (n / maxFingerprint) * 100)}%` : '3px',
-                          backgroundColor: n > 0 ? `hsl(${(i / 9) * 120}, 75%, 72%)` : 'var(--color-stone-200)',
+                          backgroundColor:
+                            n > 0 ? `hsl(${(i / 9) * 120}, 75%, 72%)` : 'var(--color-stone-200)',
                           animationDelay: `${i * 40}ms`,
                         }}
                       />
-                      <span className="mt-1 text-center text-[10px] font-semibold text-stone-500">{i + 1}</span>
+                      <span className="mt-1 text-center text-[10px] font-semibold text-stone-500">
+                        {i + 1}
+                      </span>
                     </li>
                   ))}
                 </ol>
@@ -419,11 +498,15 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               <li className="rounded-2xl border-2 border-ink bg-lime-100 p-4">
                 <p className="eyebrow">Over time</p>
                 <p className="mt-1 font-serif text-xl font-semibold text-ink">
-                  {drift.delta <= -0.4 ? 'Getting harsher' : drift.delta >= 0.4 ? 'Getting softer' : 'Steady as ever'}
+                  {drift.delta <= -0.4
+                    ? 'Getting harsher'
+                    : drift.delta >= 0.4
+                      ? 'Getting softer'
+                      : 'Steady as ever'}
                 </p>
                 <p className="text-sm text-stone-700">
-                  Averaged {drift.early.toFixed(1)} on their earlier books and {drift.late.toFixed(1)} on the
-                  recent ones.
+                  Averaged {drift.early.toFixed(1)} on their earlier books and{' '}
+                  {drift.late.toFixed(1)} on the recent ones.
                 </p>
               </li>
             )}
@@ -434,8 +517,8 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                   {pagesRead.pages.toLocaleString()} pages
                 </p>
                 <p className="text-sm text-stone-700">
-                  Across {pagesRead.books.length} {pagesRead.books.length === 1 ? 'book' : 'books'}. That’s{' '}
-                  {mobyDicks(pagesRead.pages)}.
+                  Across {pagesRead.books.length} {pagesRead.books.length === 1 ? 'book' : 'books'}.
+                  That’s {mobyDicks(pagesRead.pages)}.
                 </p>
               </li>
             )}
@@ -501,22 +584,24 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                     ? `Takes ${race.averageDays.toFixed(0)} days on average`
                     : 'No timed finishes yet'}
                   {race.firsts > 0 && race.lasts > 0 ? `, and last in ${race.lasts}` : ''}
-                  {race.fastest ? `. Quickest: ${race.fastest.book.title} in ${race.fastest.days}` : ''}.
+                  {race.fastest
+                    ? `. Quickest: ${race.fastest.book.title} in ${race.fastest.days}`
+                    : ''}
+                  .
                 </p>
               </li>
             )}
           </ul>
-        </section>
+        </Fold>
       )}
 
       {/* Picks */}
-      <section>
-        <div className="mb-3 flex items-baseline justify-between gap-3">
-          <h2 className="section-title">{isMe ? 'Your picks' : `${firstName}’s picks`}</h2>
-          {averagePick !== null && (
-            <p className="text-sm text-stone-500">The club scored them {averagePick.toFixed(1)} on average</p>
-          )}
-        </div>
+      <Fold
+        title={isMe ? 'Your picks' : `${firstName}’s picks`}
+        hint={`${picks.length} ${picks.length === 1 ? 'pick' : 'picks'}${
+          averagePick !== null ? ` · club scored them ${averagePick.toFixed(1)}` : ''
+        }`}
+      >
         {picks.length === 0 ? (
           <p className="empty-state">No picks yet.</p>
         ) : (
@@ -552,85 +637,97 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
         )}
         {suggestions.length > 0 && (
           <p className="mt-4 text-sm text-stone-500">
-            Also has {suggestions.length} {suggestions.length === 1 ? 'book' : 'books'} waiting on the{' '}
+            Also has {suggestions.length} {suggestions.length === 1 ? 'book' : 'books'} waiting on
+            the{' '}
             <Link href="/want-to-read" className="font-bold text-accent hover:underline">
               Want to Read list
             </Link>
-            : {suggestions.slice(0, 4).map((b) => b.title).join(', ')}
+            :{' '}
+            {suggestions
+              .slice(0, 4)
+              .map((b) => b.title)
+              .join(', ')}
             {suggestions.length > 4 ? '…' : ''}.
           </p>
         )}
-      </section>
+      </Fold>
 
       {/* Ratings, best to worst */}
-      <section className="card p-5 sm:p-6">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="section-title">{isMe ? 'Your ratings' : `${firstName}’s ratings`}</h2>
-          {averageGiven !== null && (
-            <p className="text-sm text-stone-500">
-              {ranked.length} rated · average {averageGiven.toFixed(1)}
-            </p>
+      <Fold
+        title={isMe ? 'Your club ratings' : `${firstName}’s club ratings`}
+        hint={
+          averageGiven !== null
+            ? `${ranked.length} rated · average ${averageGiven.toFixed(1)}`
+            : null
+        }
+      >
+        <div className="card p-5 sm:p-6">
+          {ranked.length === 0 && unfinished.length === 0 ? (
+            <p className="text-sm text-stone-500">Nothing rated yet.</p>
+          ) : (
+            <ol className="space-y-2">
+              {ranked.map((r, i) => (
+                <li key={r.book.id}>
+                  <Link
+                    href={`/books/${r.book.id}`}
+                    className="group flex items-center gap-3 rounded-2xl border-2 border-ink bg-white px-3 py-2 shadow-[0_3px_0_0_var(--color-ink)] transition-transform hover:-translate-y-0.5"
+                  >
+                    <span className="w-6 shrink-0 text-center font-serif text-lg font-semibold text-stone-400 tabular-nums">
+                      {i + 1}
+                    </span>
+                    <BookCover
+                      coverUrl={r.book.cover_url}
+                      title={r.book.title}
+                      author={r.book.author}
+                      className="aspect-[2/3] w-8 shrink-0"
+                      size="sm"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-serif font-semibold text-ink group-hover:underline">
+                        {r.book.title}
+                      </span>
+                      <span className="block truncate text-xs text-stone-500">
+                        {r.book.author}
+                        {r.others !== null && (
+                          <>
+                            {r.book.author ? ' · ' : ''}everyone else: {r.others.toFixed(1)}
+                          </>
+                        )}
+                      </span>
+                    </span>
+                    <ScoreBadge
+                      rating={r.rating}
+                      size="sm"
+                      decimals={Number.isInteger(r.rating) ? 0 : 1}
+                    />
+                  </Link>
+                </li>
+              ))}
+              {unfinished.map((book) => (
+                <li key={book.id}>
+                  <Link
+                    href={`/books/${book.id}`}
+                    className="group flex items-center gap-3 rounded-2xl border-2 border-dashed border-stone-300 bg-white px-3 py-2"
+                  >
+                    <span className="w-6 shrink-0 text-center text-stone-300">–</span>
+                    <span className="min-w-0 flex-1 truncate font-serif font-semibold text-stone-600 group-hover:underline">
+                      {book.title}
+                    </span>
+                    <span className="chip bg-stone-200">Did not finish</span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
           )}
         </div>
-        {ranked.length === 0 && unfinished.length === 0 ? (
-          <p className="mt-3 text-sm text-stone-500">Nothing rated yet.</p>
-        ) : (
-          <ol className="mt-4 space-y-2">
-            {ranked.map((r, i) => (
-              <li key={r.book.id}>
-                <Link
-                  href={`/books/${r.book.id}`}
-                  className="group flex items-center gap-3 rounded-2xl border-2 border-ink bg-white px-3 py-2 shadow-[0_3px_0_0_var(--color-ink)] transition-transform hover:-translate-y-0.5"
-                >
-                  <span className="w-6 shrink-0 text-center font-serif text-lg font-semibold text-stone-400 tabular-nums">
-                    {i + 1}
-                  </span>
-                  <BookCover
-                    coverUrl={r.book.cover_url}
-                    title={r.book.title}
-                    author={r.book.author}
-                    className="aspect-[2/3] w-8 shrink-0"
-            size="sm"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-serif font-semibold text-ink group-hover:underline">
-                      {r.book.title}
-                    </span>
-                    <span className="block truncate text-xs text-stone-500">
-                      {r.book.author}
-                      {r.others !== null && (
-                        <>
-                          {r.book.author ? ' · ' : ''}everyone else: {r.others.toFixed(1)}
-                        </>
-                      )}
-                    </span>
-                  </span>
-                  <ScoreBadge rating={r.rating} size="sm" decimals={Number.isInteger(r.rating) ? 0 : 1} />
-                </Link>
-              </li>
-            ))}
-            {unfinished.map((book) => (
-              <li key={book.id}>
-                <Link
-                  href={`/books/${book.id}`}
-                  className="group flex items-center gap-3 rounded-2xl border-2 border-dashed border-stone-300 bg-white px-3 py-2"
-                >
-                  <span className="w-6 shrink-0 text-center text-stone-300">–</span>
-                  <span className="min-w-0 flex-1 truncate font-serif font-semibold text-stone-600 group-hover:underline">
-                    {book.title}
-                  </span>
-                  <span className="chip bg-stone-200">Did not finish</span>
-                </Link>
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
+      </Fold>
 
       {/* Quotes they saved */}
       {memberQuotes.length > 0 && (
-        <section>
-          <h2 className="section-title mb-3">Lines {isMe ? 'you' : firstName} saved</h2>
+        <Fold
+          title={`Lines ${isMe ? 'you' : firstName} saved`}
+          hint={`${memberQuotes.length} ${memberQuotes.length === 1 ? 'line' : 'lines'}`}
+        >
           <ul className="gap-4 sm:columns-2">
             {memberQuotes.slice(0, 6).map((quote) => (
               // Padding, not margin, so a card's shadow never spills into the next column.
@@ -649,32 +746,8 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               </li>
             ))}
           </ul>
-        </section>
+        </Fold>
       )}
-
-      {/* What they read outside the club: separate from everything above */}
-      <Personals memberId={member.id} firstName={firstName} isMe={isMe} />
-
-      {/* Everyone else */}
-      <section>
-        <h2 className="section-title mb-3">The rest of the club</h2>
-        <ul className="flex flex-wrap gap-3">
-          {members
-            .filter((p) => p.id !== member.id)
-            .sort((a, b) => a.display_name.localeCompare(b.display_name))
-            .map((p) => (
-              <li key={p.id}>
-                <Link
-                  href={`/members/${p.id}`}
-                  className="flex items-center gap-2 rounded-full border-2 border-ink bg-white py-1 pr-3.5 pl-1 text-sm font-bold text-ink shadow-[0_3px_0_0_var(--color-ink)] transition-transform hover:-translate-y-0.5"
-                >
-                  <Avatar name={p.display_name} url={p.avatar_url} size={8} showTooltip={false} />
-                  {p.display_name}
-                </Link>
-              </li>
-            ))}
-        </ul>
-      </section>
     </div>
   )
 }

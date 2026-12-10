@@ -1,6 +1,6 @@
 import PersonalShelf from '@/components/PersonalShelf'
 import { todayStr } from '@/lib/dates'
-import type { PersonalBook } from '@/lib/personals'
+import { withoutClubReads, type ClubRead, type PersonalBook } from '@/lib/personals'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -18,16 +18,23 @@ export default async function Personals({
   isMe: boolean
 }) {
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('personal_books')
-    .select(
-      'id, user_id, title, author, cover_url, page_count, publish_year, status, rating, date_started, date_finished, note, source, created_at'
-    )
-    .eq('user_id', memberId)
-    .limit(2000)
+  const [{ data, error }, { data: club }] = await Promise.all([
+    supabase
+      .from('personal_books')
+      .select(
+        'id, user_id, title, author, cover_url, page_count, publish_year, status, rating, date_started, date_finished, note, source, created_at'
+      )
+      .eq('user_id', memberId)
+      .limit(2000),
+    supabase.from('books').select('title, author, status, date_started, created_at'),
+  ])
   if (error) return null
 
-  const books = (data as PersonalBook[] | null) ?? []
+  // A book read with the club lives in the club's history, not here.
+  const books = withoutClubReads(
+    (data as PersonalBook[] | null) ?? [],
+    (club as ClubRead[] | null) ?? []
+  )
   if (books.length === 0 && !isMe) return null
   const read = books.filter((b) => b.status === 'read').length
   const reading = books.length - read

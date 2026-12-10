@@ -2,9 +2,10 @@
 
 import { revalidatePath } from 'next/cache'
 import { bookDetails, type BookMatch } from '@/lib/bookApi'
+import { lookUpCover } from '@/lib/covers'
 import { todayStr } from '@/lib/dates'
 import type { ImportedBook } from '@/lib/goodreadsCsv'
-import type { PersonalBookFields } from '@/lib/personals'
+import { isClubRead, type ClubRead, type PersonalBookFields } from '@/lib/personals'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/supabase/user'
 
@@ -116,24 +117,46 @@ export async function deletePersonalBook(id: string): Promise<Result> {
 export async function importGoodreadsBooks(
   books: ImportedBook[],
   includeReviews: boolean
-): Promise<{ error?: string; saved?: number }> {
+): Promise<{ error?: string; saved?: number; clubReads?: number }> {
   const { supabase, user } = await signedIn()
   if (!user) return { error: 'Sign in first.' }
-  if (books.length > 200) return { error: 'Too many books in one go.' }
+  if (books.length > 20) return { error: 'Too many books in one go.' }
 
-  const rows = books
-    .filter((b) => b.goodreads_book_id && b.title)
-    .map((b) => {
+  // The club's own readings stay out of Personals. With no finish date, the
+  // day it was shelved on Goodreads is the next best clue to when it was read.
+  const { data: club } = await supabase
+    .from('books')
+    .select('title, author, status, date_started, created_at')
+  const wanted = books.filter((b) => b.goodreads_book_id && b.title)
+  const mine = wanted.filter(
+    (b) =>
+      !isClubRead(
+        {
+          title: String(b.title),
+          author: b.author,
+          status: b.status,
+          date: b.date_finished ?? b.date_added,
+        },
+        (club as ClubRead[] | null) ?? []
+      )
+  )
+  const clubReads = wanted.length - mine.length
+
+  const rows = await Promise.all(
+    mine.map(async (b) => {
       const isbn = b.isbn && /^[0-9Xx]{10,13}$/.test(b.isbn) ? b.isbn : null
+      const found = await lookUpCover(String(b.title), b.author).catch(() => null)
       return {
         user_id: user.id,
         goodreads_book_id: String(b.goodreads_book_id).slice(0, 40),
         title: String(b.title).slice(0, 300),
         author: b.author ? String(b.author).slice(0, 200) : null,
-        // Open Library's cover for that edition; the page shows a drawn cover if there is none.
-        cover_url: isbn
-          ? `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false`
-          : null,
+        // Found the way the rest of the site finds covers; failing that, Open
+        // Library's picture of that exact edition. The page draws a cover if
+        // there's still none.
+        cover_url:
+          found ??
+          (isbn ? `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false` : null),
         page_count: b.page_count,
         publish_year: b.publish_year,
         status: b.status === 'reading' ? 'reading' : 'read',
@@ -144,7 +167,8 @@ export async function importGoodreadsBooks(
         ...(includeReviews ? { note: b.review ? String(b.review).slice(0, 2000) : null } : {}),
       }
     })
-  if (rows.length === 0) return { saved: 0 }
+  )
+  if (rows.length === 0) return { saved: 0, clubReads }
 
   const { error } = await supabase
     .from('personal_books')
@@ -152,7 +176,7 @@ export async function importGoodreadsBooks(
   if (error) return { error: friendly(error) }
 
   revalidatePath('/members', 'layout')
-  return { saved: rows.length }
+  return { saved: rows.length, clubReads }
 }
 
 /** Takes every Goodreads-imported book off the member's Personals again. */

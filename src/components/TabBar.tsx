@@ -22,6 +22,14 @@ const ICONS: Record<string, React.ReactNode> = {
       <rect x="16" y="9" width="4" height="11" rx="1" />
     </>
   ),
+  club: (
+    <>
+      <circle cx="9" cy="8.500" r="3" />
+      <path d="M3.500 19c.4-3 2.700-4.800 5.500-4.800s5.100 1.800 5.500 4.800" />
+      <circle cx="17" cy="9.500" r="2.300" />
+      <path d="M16.500 14.300c2.200.1 3.700 1.600 4 4.200" />
+    </>
+  ),
 }
 
 const TABS = [
@@ -29,6 +37,7 @@ const TABS = [
   { href: '/books', label: 'History', icon: 'history' },
   { href: '/want-to-read', label: 'To read', icon: 'want' },
   { href: '/stats', label: 'Stats', icon: 'stats' },
+  { href: '/club', label: 'Club', icon: 'club' },
 ] as const
 
 /**
@@ -49,15 +58,16 @@ export default function TabBar({
 }) {
   const pathname = usePathname()
   const current = tabFor(pathname, bookTabs)
-  const isActive = (href: string) => href === current
   const youActive = pathname.startsWith('/profile') || pathname === `/members/${userId}`
+  // Your own page lights up You, not Club.
+  const isActive = (href: string) => href === current && !(href === '/club' && youActive)
 
   const item = (active: boolean) =>
     `flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1 text-[11px] leading-none font-extrabold transition-colors ${
       active ? 'text-ink' : 'text-stone-500'
     }`
   const pill = (active: boolean) =>
-    `flex h-7 w-12 items-center justify-center rounded-full border-2 transition-colors ${
+    `flex h-7 w-11 items-center justify-center rounded-full border-2 transition-colors ${
       active ? 'border-ink bg-sun shadow-[0_2px_0_0_var(--color-ink)]' : 'border-transparent'
     }`
 

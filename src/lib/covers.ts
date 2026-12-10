@@ -140,6 +140,38 @@ export async function searchCovers(title: string, author: string | null): Promis
   })
 }
 
+const within = <T,>(ms: number, work: Promise<T>): Promise<T | null> =>
+  Promise.race([work, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))])
+
+/**
+ * A cover for a book that arrives as just a title and author (a Goodreads
+ * import), found the way the rest of the site finds them: Apple Books first,
+ * then Open Library's most-read match. Null when neither knows the book.
+ */
+export async function lookUpCover(title: string, author: string | null): Promise<string | null> {
+  // Subtitles and series notes trip the searches up.
+  const main = title.replace(/\s*[:(\[].*$/, '').trim() || title
+  const apple = await within(5000, searchApple(main, author).catch(() => []))
+  if (apple?.[0]) return apple[0].url
+
+  const params = new URLSearchParams({
+    title: main,
+    limit: '3',
+    fields: 'cover_i',
+    sort: 'readinglog',
+  })
+  if (author) params.set('author', author)
+  const docs = await within(
+    6000,
+    fetch(`https://openlibrary.org/search.json?${params}`)
+      .then((res) => (res.ok ? res.json() : { docs: [] }))
+      .then((data: { docs?: OpenLibraryDoc[] }) => data.docs ?? [])
+      .catch(() => [] as OpenLibraryDoc[])
+  )
+  const id = docs?.find((doc) => doc.cover_i)?.cover_i
+  return id ? `https://covers.openlibrary.org/b/id/${id}-L.jpg` : null
+}
+
 /** The single best cover for a book, or null if nothing matched. */
 export async function bestCover(title: string, author: string | null): Promise<string | null> {
   const apple = await searchApple(title, author).catch(() => [])

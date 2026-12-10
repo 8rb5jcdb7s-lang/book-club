@@ -9,6 +9,7 @@ const links = [
   { href: '/books', label: 'History' },
   { href: '/want-to-read', label: 'Want to Read' },
   { href: '/stats', label: 'Stats' },
+  { href: '/club', label: 'Club' },
 ]
 
 export default function NavLinks({ bookTabs }: { bookTabs: Record<string, string> }) {

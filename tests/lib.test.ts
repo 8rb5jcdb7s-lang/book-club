@@ -8,9 +8,18 @@ import { DEFAULT_MUTED, isPushKind, mutedKinds } from '../src/lib/pushKinds.ts'
 import { singleEmoji } from '../src/lib/reactions.ts'
 
 test('deadline reminders fire a week before, a day before and on the day', () => {
-  assert.deepEqual(reminderDue('2026-01-01', '2026-02-01', '2026-01-25'), { kind: 'week_left', daysLeft: 7 })
-  assert.deepEqual(reminderDue('2026-01-01', '2026-02-01', '2026-01-31'), { kind: 'day_left', daysLeft: 1 })
-  assert.deepEqual(reminderDue('2026-01-01', '2026-02-01', '2026-02-01'), { kind: 'due_today', daysLeft: 0 })
+  assert.deepEqual(reminderDue('2026-01-01', '2026-02-01', '2026-01-25'), {
+    kind: 'week_left',
+    daysLeft: 7,
+  })
+  assert.deepEqual(reminderDue('2026-01-01', '2026-02-01', '2026-01-31'), {
+    kind: 'day_left',
+    daysLeft: 1,
+  })
+  assert.deepEqual(reminderDue('2026-01-01', '2026-02-01', '2026-02-01'), {
+    kind: 'due_today',
+    daysLeft: 0,
+  })
 })
 
 test('no reminders mid-way, after the date, or without a date', () => {
@@ -24,7 +33,8 @@ test('the week reminder is skipped on short reads', () => {
 })
 
 test('Apple covers are resized and converted; others are left alone', () => {
-  const apple = 'https://is1-ssl.mzstatic.com/image/thumb/Publication116/v4/aa/bb/cover.jpg/600x600bb.jpg'
+  const apple =
+    'https://is1-ssl.mzstatic.com/image/thumb/Publication116/v4/aa/bb/cover.jpg/600x600bb.jpg'
   assert.equal(
     sizedCoverUrl(apple, 'md'),
     'https://is1-ssl.mzstatic.com/image/thumb/Publication116/v4/aa/bb/cover.jpg/400x400bb.webp'
@@ -60,12 +70,17 @@ test('a book the club has not read lights up its own tab', async () => {
   assert.equal(tabFor('/books', tabs), '/books')
   assert.equal(tabFor('/', tabs), '/')
   assert.equal(tabFor('/profile', tabs), null)
+  assert.equal(tabFor('/club', tabs), '/club')
+  assert.equal(tabFor('/members/abc', tabs), '/club')
 })
 
 test('page count falls back to the editions, reading text like "320 p."', async () => {
   const { medianPages } = await import('../src/lib/pageCount.ts')
   assert.equal(medianPages([{ pagination: '320' }, {}, { pagination: 'xii, 320 p.' }]), 320)
-  assert.equal(medianPages([{ number_of_pages: 300 }, { number_of_pages: 320 }, { pagination: '900' }]), 320)
+  assert.equal(
+    medianPages([{ number_of_pages: 300 }, { number_of_pages: 320 }, { pagination: '900' }]),
+    320
+  )
   assert.equal(medianPages([{}, { pagination: 'unpaged' }]), null)
 })
 
@@ -116,4 +131,54 @@ test('a Goodreads export is read, skipping the to-read shelf', async () => {
   assert.equal(books[1].status, 'reading')
   assert.equal(books[1].rating, null)
   assert.ok(readGoodreadsExport('a,b\n1,2').error)
+})
+
+test('personals: reading first, then newest finished, undated last', async () => {
+  const { sortPersonals } = await import('../src/lib/personals.ts')
+  const book = (
+    title: string,
+    status: 'read' | 'reading',
+    date: string | null,
+    rating: number | null
+  ) =>
+    ({
+      title,
+      status,
+      date_finished: date,
+      rating,
+      author: null,
+      created_at: '2026-12-01T00:00:00Z',
+    }) as never
+  const books = [
+    book('Undated', 'read', null, 5),
+    book('Old', 'read', '2020-01-01', 2),
+    book('New', 'read', '2026-05-01', 4),
+    book('Now', 'reading', null, null),
+  ]
+  const titles = (sort?: 'recent' | 'rating') =>
+    sortPersonals(books, sort).map((b: { title: string }) => b.title)
+  assert.deepEqual(titles(), ['Now', 'New', 'Old', 'Undated'])
+  assert.deepEqual(titles('rating'), ['Undated', 'New', 'Old', 'Now'])
+})
+
+test('personals: the club reading is left out, an earlier read stays', async () => {
+  const { isClubRead } = await import('../src/lib/personals.ts')
+  const club = [
+    {
+      title: 'A Fire upon the Deep',
+      author: 'Vernor Vinge',
+      status: 'finished',
+      date_started: '2026-09-09',
+      created_at: '2026-09-01T00:00:00Z',
+    },
+  ]
+  const mine = {
+    title: 'A Fire Upon the Deep (Zones of Thought, #1)',
+    author: 'Vernor Vinge',
+    status: 'read',
+  }
+  assert.equal(isClubRead({ ...mine, date: '2026-09-17' }, club), true)
+  assert.equal(isClubRead({ ...mine, date: '2019-03-02' }, club), false)
+  assert.equal(isClubRead({ ...mine, date: null }, club), false)
+  assert.equal(isClubRead({ ...mine, author: 'Someone Else', date: '2026-09-17' }, club), false)
 })

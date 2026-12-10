@@ -14,11 +14,17 @@ import type { BookMatch } from '@/lib/bookApi'
 import { confirmDialog } from '@/lib/confirm'
 import { formatDate } from '@/lib/dates'
 import { readGoodreadsExport, type ImportedBook } from '@/lib/goodreadsCsv'
-import { sortPersonals, type PersonalBook, type PersonalBookFields } from '@/lib/personals'
+import {
+  PERSONAL_SORTS,
+  sortPersonals,
+  type PersonalBook,
+  type PersonalBookFields,
+  type PersonalSort,
+} from '@/lib/personals'
 import { toast } from '@/lib/toast'
 
 const FIRST_SHOWN = 12
-const BATCH = 100
+const BATCH = 6
 
 function Stars({ value, className = '' }: { value: number; className?: string }) {
   return (
@@ -55,6 +61,7 @@ export default function PersonalShelf({
   today: string
 }) {
   const [showAll, setShowAll] = useState(false)
+  const [sort, setSort] = useState<PersonalSort>('recent')
   const [search, setSearch] = useState('')
   const [draft, setDraft] = useState<Draft | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -70,7 +77,7 @@ export default function PersonalShelf({
     if (!draft && dialog.current?.open) dialog.current.close()
   }, [draft])
 
-  const sorted = sortPersonals(books)
+  const sorted = sortPersonals(books, sort)
   const shown = showAll ? sorted : sorted.slice(0, FIRST_SHOWN)
   const imported = books.filter((b) => b.source === 'goodreads').length
 
@@ -157,8 +164,11 @@ export default function PersonalShelf({
     const all = found.books
     startTransition(async () => {
       let saved = 0
+      let clubReads = 0
       for (let i = 0; i < all.length; i += BATCH) {
-        setProgress(`Importing… ${Math.min(i + BATCH, all.length)} of ${all.length}`)
+        setProgress(
+          `Importing and finding covers… ${Math.min(i + BATCH, all.length)} of ${all.length}`
+        )
         const result = await importGoodreadsBooks(all.slice(i, i + BATCH), withReviews)
         if (result.error) {
           setProgress(null)
@@ -168,10 +178,14 @@ export default function PersonalShelf({
           return
         }
         saved += result.saved ?? 0
+        clubReads += result.clubReads ?? 0
       }
       setProgress(null)
       setFound(null)
-      toast(`Imported ${saved} ${saved === 1 ? 'book' : 'books'} from Goodreads`)
+      toast(
+        `Imported ${saved} ${saved === 1 ? 'book' : 'books'} from Goodreads` +
+          (clubReads > 0 ? ` (left out ${clubReads} read with the club)` : '')
+      )
     })
   }
 
@@ -293,6 +307,25 @@ export default function PersonalShelf({
               {error}
             </p>
           )}
+        </div>
+      )}
+
+      {sorted.length > 1 && (
+        <div className="flex justify-end">
+          <label className="flex items-center gap-2 text-sm font-bold text-stone-600">
+            Sort by
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as PersonalSort)}
+              className="input w-auto py-1.5 pr-8 font-bold"
+            >
+              {Object.entries(PERSONAL_SORTS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       )}
 
