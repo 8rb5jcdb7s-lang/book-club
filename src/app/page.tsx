@@ -103,7 +103,7 @@ export default async function DashboardPage() {
           members={profiles ?? []}
           currentUserId={user?.id ?? null}
           myRating={myCurrentRating}
-          hasQueuedBooks={queuedBooks.length > 0}
+          queuedBooks={queuedBooks}
         />
 <PickTrackerCard
           queue={pickQueue(pickedBooks ?? [], profiles ?? [])}

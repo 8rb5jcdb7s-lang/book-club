@@ -6,15 +6,18 @@ import BookCover from '@/components/BookCover'
 
 type PickBook = { id: string; title: string; author: string | null; cover_url: string | null }
 
-/** "Can't decide?" — shuffles through the list and lands on a random book. */
+/** A button that shuffles through the Want to Read list and lands on a random book. */
 export default function RandomPick({ books }: { books: PickBook[] }) {
   const [current, setCurrent] = useState<PickBook | null>(null)
   const [spinning, setSpinning] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current)
-  }, [])
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current)
+    },
+    []
+  )
 
   function spin() {
     if (books.length === 0) return
@@ -42,48 +45,40 @@ export default function RandomPick({ books }: { books: PickBook[] }) {
     tick()
   }
 
+  if (!current) {
+    return (
+      <button type="button" onClick={spin} className="btn btn-secondary">
+        Random from Want to Read
+      </button>
+    )
+  }
+
   return (
-    <div className="card flex flex-wrap items-center gap-4 p-4">
-      {current ? (
-        <>
-          <BookCover
-            key={current.id}
-            coverUrl={current.cover_url}
-            title={current.title}
-            author={current.author}
-            className={`h-24 w-16 shrink-0 transition-opacity ${spinning ? 'opacity-60' : ''}`}
-          />
-          <div className="min-w-0 flex-1">
-            <p className="eyebrow text-accent">{spinning ? 'Shuffling…' : 'Fate has chosen'}</p>
-            <p className="mt-0.5 line-clamp-2 font-serif text-xl leading-snug font-semibold text-stone-900">
-              {current.title}
-            </p>
-            {current.author && <p className="text-sm text-stone-500">{current.author}</p>}
-          </div>
-          <div className="flex gap-2">
-            {!spinning && (
-              <Link href={`/books/${current.id}`} className="btn btn-primary">
-                View book
-              </Link>
-            )}
-            <button type="button" onClick={spin} disabled={spinning} className="btn btn-secondary">
-              Spin again
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold text-stone-900">Can&apos;t decide what&apos;s next?</p>
-            <p className="text-sm text-stone-500">
-              Let chance pick one of the {books.length} books on the list.
-            </p>
-          </div>
-          <button type="button" onClick={spin} className="btn btn-secondary">
-            Pick one for us
-          </button>
-        </>
-      )}
+    <div className="panel flex w-full flex-wrap items-center gap-4 p-4 text-left">
+      <BookCover
+        key={current.id}
+        coverUrl={current.cover_url}
+        title={current.title}
+        author={current.author}
+        className={`h-24 w-16 shrink-0 transition-opacity ${spinning ? 'opacity-60' : ''}`}
+      />
+      <div className="min-w-0 flex-1">
+        <p className="eyebrow text-accent">{spinning ? 'Shuffling…' : 'Fate has chosen'}</p>
+        <p className="mt-0.5 line-clamp-2 font-serif text-xl leading-snug font-semibold text-stone-900">
+          {current.title}
+        </p>
+        {current.author && <p className="text-sm text-stone-500">{current.author}</p>}
+      </div>
+      <div className="flex gap-2">
+        {!spinning && (
+          <Link href={`/books/${current.id}`} className="btn btn-primary">
+            View book
+          </Link>
+        )}
+        <button type="button" onClick={spin} disabled={spinning} className="btn btn-secondary">
+          Spin again
+        </button>
+      </div>
     </div>
   )
 }

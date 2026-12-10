@@ -17,15 +17,22 @@ export default function HoverPeek({
   /** Short lines such as "Picked by Sam" or "320 pages". */
   facts: string[]
   synopsis: string | null
-  /** Open to the left instead, for covers near the right edge. */
-  flip?: boolean
+  /**
+   * Open to the left instead, for covers near the right edge. 'auto' follows
+   * a `group/item` ancestor that carries `data-flip`.
+   */
+  flip?: boolean | 'auto'
 }) {
   const blurb = cleanSynopsis(synopsis)
   return (
     <span
       aria-hidden="true"
       className={`pointer-events-none invisible absolute top-0 z-40 hidden w-64 rounded-2xl border-2 border-ink bg-white p-3 text-left opacity-0 shadow-[0_4px_0_0_var(--color-ink)] transition-opacity delay-300 duration-150 group-hover/shelf:visible group-hover/shelf:opacity-100 lg:block ${
-        flip ? 'right-full mr-3' : 'left-full ml-3'
+        flip === 'auto'
+          ? 'left-full ml-3 group-data-[flip]/item:right-full group-data-[flip]/item:left-auto group-data-[flip]/item:mr-3 group-data-[flip]/item:ml-0'
+          : flip
+            ? 'right-full mr-3'
+            : 'left-full ml-3'
       }`}
     >
       <span className="block font-serif leading-snug font-semibold text-ink">{title}</span>

@@ -4,10 +4,10 @@ import Avatar from '@/components/Avatar'
 import BookCover from '@/components/BookCover'
 import HoverPeek from '@/components/HoverPeek'
 import ConfirmActionButton from '@/components/ConfirmActionButton'
-import RandomPick from '@/components/RandomPick'
 import VoteButton from '@/components/VoteButton'
 import StartReadingButton from '@/components/StartReadingButton'
 import WantToReadAddForm from '@/components/WantToReadAddForm'
+import WantToReadShelf from '@/components/WantToReadShelf'
 import { deleteBook } from '@/lib/actions/books'
 import { pickQueue } from '@/lib/picks'
 import { createClient } from '@/lib/supabase/server'
@@ -70,97 +70,106 @@ export default async function WantToReadPage() {
 
       <WantToReadAddForm />
 
-      {books.length > 1 && (
-        <RandomPick
-          books={books.map((book) => ({
-            id: book.id,
-            title: book.title,
-            author: book.author,
-            cover_url: book.cover_url,
-          }))}
-        />
-      )}
 
       {books.length === 0 ? (
         <p className="empty-state">
           The list is empty. Add the first book you&apos;d like the club to read.
         </p>
       ) : (
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-          {books.map((book, index) => (
-            <li key={book.id} className="flex flex-col">
-              <Link
-                href={`/books/${book.id}`}
-                aria-label={`Open ${book.title}`}
-                className="group/shelf relative block transition-transform hover:z-30 hover:-translate-y-1"
-              >
-                <BookCover
-                  coverUrl={book.cover_url}
-                  title={book.title}
-                  author={book.author}
-                  className="aspect-[2/3] w-full"
-                />
-                <HoverPeek
-                  title={book.title}
-                  author={book.author}
-                  facts={[
-                    book.page_count ? `${book.page_count.toLocaleString()} pages` : '',
-                    book.genre ?? '',
-                  ].filter(Boolean)}
-                  synopsis={book.synopsis}
-                  flip={index % 5 >= 3}
-                />
-              </Link>
-              <div className="mt-3 flex flex-1 flex-col">
+        <WantToReadShelf
+          items={books.map((book) => ({
+            id: book.id,
+            votes: votersOf.get(book.id)?.length ?? 0,
+            added: book.created_at,
+            pages: book.page_count ?? null,
+            title: book.title,
+            author: book.author,
+            node: (
+              <>
                 <Link
                   href={`/books/${book.id}`}
-                  className="line-clamp-2 font-serif leading-snug font-semibold text-stone-900 hover:underline"
+                  aria-label={`Open ${book.title}`}
+                  className="group/shelf relative block transition-transform hover:z-30 hover:-translate-y-1"
                 >
-                  {book.title}
-                </Link>
-                {book.author && (
-                  <p className="line-clamp-1 text-sm text-stone-500">{book.author}</p>
-                )}
-                {book.picker && (
-                  <p className="mt-1.5 flex items-center gap-1.5 text-xs text-stone-500">
-                    <Avatar
-                      name={book.picker.display_name}
-                      url={book.picker.avatar_url}
-                      profileId={book.picked_by}
-                      size={5}
-                      showTooltip={false}
-                    />
-                    Suggested by {book.picker.display_name}
-                  </p>
-                )}
-                <div className="mt-auto flex flex-wrap items-center gap-1 pt-3">
-                  {votingOn && (
-                    <VoteButton
-                      bookId={book.id}
-                      voted={Boolean(user && votersOf.get(book.id)?.includes(user.id))}
-                      voterNames={(votersOf.get(book.id) ?? []).map(
-                        (id) => nameOf.get(id) ?? 'Someone'
-                      )}
-                    />
-                  )}
-<StartReadingButton
-                    bookId={book.id}
-                    members={members}
-                    suggestedPickerId={suggestedPickerId}
+                  <BookCover
+                    coverUrl={book.cover_url}
+                    title={book.title}
+                    author={book.author}
+                    className="aspect-[2/3] w-full"
                   />
-                  <ConfirmActionButton
-                    action={deleteBook.bind(null, book.id, undefined)}
-                    confirmMessage={`Remove "${book.title}" from the list?`}
-                    pendingLabel="Removing…"
-                    className="btn btn-ghost btn-sm hover:text-red-700"
+                  <HoverPeek
+                    title={book.title}
+                    author={book.author}
+                    facts={[
+                      book.page_count ? `${book.page_count.toLocaleString()} pages` : '',
+                      book.genre ?? '',
+                    ].filter(Boolean)}
+                    synopsis={book.synopsis}
+                    flip="auto"
+                  />
+                </Link>
+                <div className="mt-3 flex flex-1 flex-col">
+                  <Link
+                    href={`/books/${book.id}`}
+                    className="line-clamp-2 font-serif leading-snug font-semibold text-stone-900 hover:underline"
                   >
-                    Remove
-                  </ConfirmActionButton>
+                    {book.title}
+                  </Link>
+                  {book.author && (
+                    <p className="line-clamp-1 text-sm text-stone-500">{book.author}</p>
+                  )}
+                  {(book.page_count || book.genre || book.publish_year) && (
+                    <p className="mt-1 line-clamp-2 text-xs font-bold text-stone-500">
+                      {[
+                        book.page_count ? `${book.page_count.toLocaleString()} pages` : null,
+                        book.genre,
+                        book.publish_year,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  )}
+                  {book.picker && (
+                    <p className="mt-1.5 flex items-center gap-1.5 text-xs text-stone-500">
+                      <Avatar
+                        name={book.picker.display_name}
+                        url={book.picker.avatar_url}
+                        profileId={book.picked_by}
+                        size={5}
+                        showTooltip={false}
+                      />
+                      Suggested by {book.picker.display_name}
+                    </p>
+                  )}
+                  <div className="mt-auto flex flex-wrap items-center gap-1 pt-3">
+                    {votingOn && (
+                      <VoteButton
+                        bookId={book.id}
+                        voted={Boolean(user && votersOf.get(book.id)?.includes(user.id))}
+                        voterNames={(votersOf.get(book.id) ?? []).map(
+                          (id) => nameOf.get(id) ?? 'Someone'
+                        )}
+                      />
+                    )}
+                    <StartReadingButton
+                      bookId={book.id}
+                      members={members}
+                      suggestedPickerId={suggestedPickerId}
+                    />
+                    <ConfirmActionButton
+                      action={deleteBook.bind(null, book.id, undefined)}
+                      confirmMessage={`Remove "${book.title}" from the list?`}
+                      pendingLabel="Removing…"
+                      className="btn btn-ghost btn-sm hover:text-red-700"
+                    >
+                      Remove
+                    </ConfirmActionButton>
+                  </div>
                 </div>
-              </div>
-            </li>
-          ))}
-        </ul>
+              </>
+            ),
+          }))}
+        />
       )}
     </div>
   )

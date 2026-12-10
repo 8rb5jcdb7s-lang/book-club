@@ -6,6 +6,7 @@ import Avatar from '@/components/Avatar'
 import FinishButton from '@/components/FinishButton'
 import BookCover from '@/components/BookCover'
 import ConfirmActionButton from '@/components/ConfirmActionButton'
+import RandomPick from '@/components/RandomPick'
 import type { Book, Profile } from '@/lib/types'
 
 export type Finisher = {
@@ -21,7 +22,8 @@ type Props = {
   currentUserId?: string | null
   /** The signed-in member's rating of this book, if they've already given one. */
   myRating?: { rating: number | null; did_not_finish?: boolean | null } | null
-  hasQueuedBooks?: boolean
+  /** The Want to Read list, for the random pick when nothing is being read. */
+  queuedBooks?: { id: string; title: string; author: string | null; cover_url: string | null }[]
 }
 
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th']
@@ -41,7 +43,7 @@ export default function NowReadingCard({
   members = [],
   currentUserId = null,
   myRating = null,
-  hasQueuedBooks = false,
+  queuedBooks = [],
 }: Props) {
   if (!book) {
     return (
@@ -55,11 +57,7 @@ export default function NowReadingCard({
           <Link href="/books/new" className="btn btn-primary">
             Add the next book
           </Link>
-          {hasQueuedBooks && (
-            <Link href="/want-to-read" className="btn btn-secondary">
-              Choose from the list
-            </Link>
-          )}
+          {queuedBooks.length > 0 && <RandomPick books={queuedBooks} />}
         </div>
       </div>
     )
