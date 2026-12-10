@@ -84,3 +84,36 @@ test('emoji search matches by word, best first', async () => {
   assert.deepEqual(searchEmojis(data, 'zzz'), [])
   assert.deepEqual(searchEmojis(data, '  '), [])
 })
+
+test('a Goodreads export is read, skipping the to-read shelf', async () => {
+  const { readGoodreadsExport } = await import('../src/lib/goodreadsCsv.ts')
+  const csv = [
+    'Book Id,Title,Author,ISBN,ISBN13,My Rating,Number of Pages,Year Published,Original Publication Year,Date Read,Date Added,Exclusive Shelf,My Review',
+    '1,"Dune (Dune, #1)",Frank Herbert,"=""0441172717""","=""9780441172719""",5,604,2006,1965,2024/05/31,2024/04/01,read,"Loved it, ""truly"".<br/>Twice."',
+    '2,Some Wishlist Book,Nobody,,,0,,,,,2024/01/01,to-read,',
+    '3,Middlemarch,George Eliot,,,0,,,1871,,2025/02/03,currently-reading,',
+  ].join('\r\n')
+  const { books, skipped, error } = readGoodreadsExport(csv)
+  assert.equal(error, null)
+  assert.equal(skipped, 1)
+  assert.equal(books.length, 2)
+  assert.deepEqual(
+    { ...books[0] },
+    {
+      goodreads_book_id: '1',
+      title: 'Dune',
+      author: 'Frank Herbert',
+      isbn: '9780441172719',
+      page_count: 604,
+      publish_year: 1965,
+      status: 'read',
+      rating: 5,
+      date_finished: '2024-05-31',
+      date_added: '2024-04-01',
+      review: 'Loved it, "truly".\nTwice.',
+    }
+  )
+  assert.equal(books[1].status, 'reading')
+  assert.equal(books[1].rating, null)
+  assert.ok(readGoodreadsExport('a,b\n1,2').error)
+})

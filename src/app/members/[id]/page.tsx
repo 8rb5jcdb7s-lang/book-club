@@ -6,6 +6,7 @@ import { getSessionUser } from '@/lib/supabase/user'
 import Avatar from '@/components/Avatar'
 import BookCover from '@/components/BookCover'
 import CountUp from '@/components/CountUp'
+import Personals from '@/components/Personals'
 import ScoreBadge from '@/components/ScoreBadge'
 import { formatDate, todayStr } from '@/lib/dates'
 import { finishSummaries, ratingDistribution } from '@/lib/stats'
@@ -632,21 +633,27 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
           <h2 className="section-title mb-3">Lines {isMe ? 'you' : firstName} saved</h2>
           <ul className="gap-4 sm:columns-2">
             {memberQuotes.slice(0, 6).map((quote) => (
-              <li key={quote.id} className="card mb-5 break-inside-avoid bg-amber-50 p-4">
-                <blockquote className="font-serif leading-relaxed text-stone-800 italic">
-                  “{quote.quote_text}”
-                </blockquote>
-                <p className="mt-2 text-xs text-stone-500">
-                  <Link href={`/books/${quote.book_id}`} className="font-medium hover:underline">
-                    {bookById.get(quote.book_id)!.title}
-                  </Link>
-                  {quote.page_number ? `, p. ${quote.page_number}` : ''}
-                </p>
+              // Padding, not margin, so a card's shadow never spills into the next column.
+              <li key={quote.id} className="break-inside-avoid pb-5">
+                <div className="card bg-amber-50 p-4">
+                  <blockquote className="font-serif leading-relaxed text-stone-800 italic">
+                    “{quote.quote_text}”
+                  </blockquote>
+                  <p className="mt-2 text-xs text-stone-500">
+                    <Link href={`/books/${quote.book_id}`} className="font-medium hover:underline">
+                      {bookById.get(quote.book_id)!.title}
+                    </Link>
+                    {quote.page_number ? `, p. ${quote.page_number}` : ''}
+                  </p>
+                </div>
               </li>
             ))}
           </ul>
         </section>
       )}
+
+      {/* What they read outside the club: separate from everything above */}
+      <Personals memberId={member.id} firstName={firstName} isMe={isMe} />
 
       {/* Everyone else */}
       <section>

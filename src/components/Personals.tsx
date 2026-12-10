@@ -1,0 +1,50 @@
+import PersonalShelf from '@/components/PersonalShelf'
+import { todayStr } from '@/lib/dates'
+import type { PersonalBook } from '@/lib/personals'
+import { createClient } from '@/lib/supabase/server'
+
+/**
+ * The Personals section of a member's page: what they read outside the club.
+ * Nothing here feeds the club's history, stats or picks. Leaves itself out
+ * until the personal_books table exists, and for other members' empty lists.
+ */
+export default async function Personals({
+  memberId,
+  firstName,
+  isMe,
+}: {
+  memberId: string
+  firstName: string
+  isMe: boolean
+}) {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('personal_books')
+    .select(
+      'id, user_id, title, author, cover_url, page_count, publish_year, status, rating, date_started, date_finished, note, source, created_at'
+    )
+    .eq('user_id', memberId)
+    .limit(2000)
+  if (error) return null
+
+  const books = (data as PersonalBook[] | null) ?? []
+  if (books.length === 0 && !isMe) return null
+  const read = books.filter((b) => b.status === 'read').length
+  const reading = books.length - read
+
+  return (
+    <section id="personals">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4">
+        <h2 className="section-title">{isMe ? 'Your personals' : `${firstName}’s personals`}</h2>
+        <p className="text-sm text-stone-500">
+          Read outside the club
+          {books.length > 0 &&
+            ` · ${[read > 0 ? `${read} finished` : '', reading > 0 ? `${reading} on the go` : '']
+              .filter(Boolean)
+              .join(', ')}`}
+        </p>
+      </div>
+      <PersonalShelf books={books} isOwner={isMe} today={todayStr()} />
+    </section>
+  )
+}

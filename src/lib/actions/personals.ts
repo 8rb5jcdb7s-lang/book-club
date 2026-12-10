@@ -1,0 +1,171 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { bookDetails, type BookMatch } from '@/lib/bookApi'
+import { todayStr } from '@/lib/dates'
+import type { ImportedBook } from '@/lib/goodreadsCsv'
+import type { PersonalBookFields } from '@/lib/personals'
+import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/user'
+
+type Result = { error?: string } | undefined
+
+const NOT_READY =
+  'Personals isn’t switched on yet: the personal_books table needs adding in Supabase first.'
+
+function friendly(error: { message: string; code?: string }): string {
+  // 42P01 / PGRST205: the table hasn't been created yet.
+  if (error.code === '42P01' || error.code === 'PGRST205' || /personal_books/.test(error.message)) {
+    return NOT_READY
+  }
+  return 'Couldn’t save that. Try again in a moment.'
+}
+
+async function signedIn() {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await getSessionUser(supabase)
+  return { supabase, user }
+}
+
+function cleanFields(fields: PersonalBookFields) {
+  const rating =
+    fields.rating !== null && fields.rating >= 0.5 && fields.rating <= 5
+      ? Math.round(fields.rating * 2) / 2
+      : null
+  const date =
+    fields.date_finished && /^\d{4}-\d{2}-\d{2}$/.test(fields.date_finished)
+      ? fields.date_finished
+      : null
+  return {
+    status: fields.status === 'reading' ? ('reading' as const) : ('read' as const),
+    rating,
+    date_finished: fields.status === 'reading' ? null : date,
+    note: fields.note?.trim().slice(0, 2000) || null,
+  }
+}
+
+/** Adds a book to the signed-in member's Personals, from the search or as typed. */
+export async function addPersonalBook(
+  input: { match?: BookMatch; title?: string },
+  fields: PersonalBookFields
+): Promise<Result> {
+  const { supabase, user } = await signedIn()
+  if (!user) return { error: 'Sign in first.' }
+  const title = (input.match?.title ?? input.title ?? '').trim()
+  if (!title) return { error: 'Give the book a title.' }
+
+  // Failing to fetch the extras shouldn't stop the book being added.
+  const match = input.match
+  const details = match ? await bookDetails(match).catch(() => null) : null
+  const cleaned = cleanFields(fields)
+
+  const { error } = await supabase.from('personal_books').insert({
+    user_id: user.id,
+    title,
+    author: details?.author ?? match?.author ?? null,
+    cover_url: details?.coverUrl ?? null,
+    page_count: details?.pageCount ?? match?.pageCount ?? null,
+    publish_year: match?.year && match.year > 0 && match.year <= 2100 ? match.year : null,
+    open_library_id: details?.openLibraryId ?? match?.key ?? null,
+    ...cleaned,
+    date_finished: cleaned.status === 'read' ? (cleaned.date_finished ?? todayStr()) : null,
+    source: 'manual',
+  })
+  if (error) return { error: friendly(error) }
+
+  revalidatePath('/members', 'layout')
+  return undefined
+}
+
+/** Changes the rating, dates or note on one of the member's own personal books. */
+export async function savePersonalBook(id: string, fields: PersonalBookFields): Promise<Result> {
+  const { supabase, user } = await signedIn()
+  if (!user) return { error: 'Sign in first.' }
+  const { error } = await supabase
+    .from('personal_books')
+    .update({ ...cleanFields(fields), updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('user_id', user.id)
+  if (error) return { error: friendly(error) }
+
+  revalidatePath('/members', 'layout')
+  return undefined
+}
+
+export async function deletePersonalBook(id: string): Promise<Result> {
+  const { supabase, user } = await signedIn()
+  if (!user) return { error: 'Sign in first.' }
+  const { error } = await supabase
+    .from('personal_books')
+    .delete()
+    .eq('id', id)
+    .eq('user_id', user.id)
+  if (error) return { error: friendly(error) }
+
+  revalidatePath('/members', 'layout')
+  return undefined
+}
+
+/**
+ * Brings in one batch of books from a Goodreads export. A book that was
+ * imported before is updated rather than added twice, so re-uploading a
+ * fresh export is how Personals is brought up to date.
+ */
+export async function importGoodreadsBooks(
+  books: ImportedBook[],
+  includeReviews: boolean
+): Promise<{ error?: string; saved?: number }> {
+  const { supabase, user } = await signedIn()
+  if (!user) return { error: 'Sign in first.' }
+  if (books.length > 200) return { error: 'Too many books in one go.' }
+
+  const rows = books
+    .filter((b) => b.goodreads_book_id && b.title)
+    .map((b) => {
+      const isbn = b.isbn && /^[0-9Xx]{10,13}$/.test(b.isbn) ? b.isbn : null
+      return {
+        user_id: user.id,
+        goodreads_book_id: String(b.goodreads_book_id).slice(0, 40),
+        title: String(b.title).slice(0, 300),
+        author: b.author ? String(b.author).slice(0, 200) : null,
+        // Open Library's cover for that edition; the page shows a drawn cover if there is none.
+        cover_url: isbn
+          ? `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false`
+          : null,
+        page_count: b.page_count,
+        publish_year: b.publish_year,
+        status: b.status === 'reading' ? 'reading' : 'read',
+        rating: b.rating !== null && b.rating >= 1 && b.rating <= 5 ? b.rating : null,
+        date_finished: b.status === 'read' ? b.date_finished : null,
+        source: 'goodreads',
+        updated_at: new Date().toISOString(),
+        ...(includeReviews ? { note: b.review ? String(b.review).slice(0, 2000) : null } : {}),
+      }
+    })
+  if (rows.length === 0) return { saved: 0 }
+
+  const { error } = await supabase
+    .from('personal_books')
+    .upsert(rows, { onConflict: 'user_id,goodreads_book_id' })
+  if (error) return { error: friendly(error) }
+
+  revalidatePath('/members', 'layout')
+  return { saved: rows.length }
+}
+
+/** Takes every Goodreads-imported book off the member's Personals again. */
+export async function removeGoodreadsImport(): Promise<Result> {
+  const { supabase, user } = await signedIn()
+  if (!user) return { error: 'Sign in first.' }
+  const { error } = await supabase
+    .from('personal_books')
+    .delete()
+    .eq('user_id', user.id)
+    .eq('source', 'goodreads')
+  if (error) return { error: friendly(error) }
+
+  revalidatePath('/members', 'layout')
+  return undefined
+}
