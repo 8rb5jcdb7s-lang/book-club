@@ -1,3 +1,4 @@
+import Image from 'next/image'
 import Link from 'next/link'
 
 function initials(name: string): string {
@@ -20,6 +21,11 @@ function colorFor(name: string): string {
   let hash = 0
   for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
   return COLORS[hash % COLORS.length]
+}
+
+/** Photos in the site's own avatars bucket; anything else is shown as it is. */
+function isUploadedPhoto(url: string): boolean {
+  return /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/avatars\//.test(url)
 }
 
 export default function Avatar({
@@ -49,19 +55,36 @@ export default function Avatar({
   const picture = (
     <>
       {url ? (
+        // The member's initials sit underneath, so the circle is never blank
+        // while the photo is on its way.
         <span
-          className={`inline-flex overflow-hidden rounded-full bg-stone-100 ${outline}`}
+          className={`relative inline-flex items-center justify-center overflow-hidden rounded-full font-semibold ${outline} ${colorFor(name)}`}
           style={style}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={url}
-            alt={name}
-            width={dimension}
-            height={dimension}
-            className="h-full w-full object-cover"
-            decoding="async"
-          />
+          <span aria-hidden="true">{initials(name)}</span>
+          {isUploadedPhoto(url) ? (
+            // Uploaded photos are 400px; this hands the browser a copy sized
+            // for the circle (a few KB) from the site's own address.
+            <Image
+              src={url}
+              alt={name}
+              width={dimension}
+              height={dimension}
+              sizes={`${dimension}px`}
+              loading="eager"
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={url}
+              alt={name}
+              width={dimension}
+              height={dimension}
+              className="absolute inset-0 h-full w-full object-cover"
+              decoding="async"
+            />
+          )}
         </span>
       ) : (
         <span

@@ -61,7 +61,12 @@ export default function AvatarUploader({
         const path = `${userId}/${Date.now()}.jpg`
         const { error: uploadError } = await supabase.storage
           .from('avatars')
-          .upload(path, blob, { contentType: 'image/jpeg', upsert: true })
+          .upload(path, blob, {
+            contentType: 'image/jpeg',
+            upsert: true,
+            // The name is new every time, so browsers can keep it for a year.
+            cacheControl: '31536000',
+          })
         if (uploadError) throw new Error(uploadError.message)
 
         const { data } = supabase.storage.from('avatars').getPublicUrl(path)
