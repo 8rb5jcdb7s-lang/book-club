@@ -156,7 +156,13 @@ export async function importGoodreadsBooks(
       // Which book of our own catalogue it is, for the cover and page count.
       // The title arrives already shortened to the name the book goes by.
       const match = await matchImportedBook(String(b.title), b.author).catch(() => null)
-      const title = String(b.title)
+      // Goodreads' wording stays, unless it only differs from the catalogue's
+      // by where the spaces fall ("Green Lights" is really "Greenlights").
+      const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '')
+      const title =
+        match && match.title !== String(b.title) && squash(match.title) === squash(String(b.title))
+          ? match.title
+          : String(b.title)
       const author = b.author
       // Everything our own search would fill in for it: synopsis, genre, cover.
       const details = match

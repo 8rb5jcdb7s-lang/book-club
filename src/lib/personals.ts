@@ -1,5 +1,6 @@
-// Personals: books a member reads outside the club. Kept free of imports so
-// both the server and the profile screen can use it.
+// Personals: books a member reads outside the club. Used by both the server
+// and the profile screen, so it leans on nothing but the name helpers.
+import { nameTokens, sameAuthor } from './names.ts'
 
 export type PersonalBook = {
   id: string
@@ -41,7 +42,8 @@ export const PERSONAL_SORTS = {
 export type PersonalSort = keyof typeof PERSONAL_SORTS
 
 const fileAs = (title: string) => title.replace(/^(the|a|an)\s+/i, '')
-const surname = (author: string | null) => author?.trim().split(/\s+/).pop() ?? ''
+// The family name, for filing: "Vonnegut" for "Kurt Vonnegut Jr.".
+const surname = (author: string | null) => nameTokens(author ?? '').pop() ?? ''
 const byTitle = (a: PersonalBook, b: PersonalBook) =>
   fileAs(a.title).localeCompare(fileAs(b.title), undefined, { sensitivity: 'base' })
 
@@ -97,8 +99,7 @@ export function sameBook(
   b: { title: string; author: string | null }
 ): boolean {
   if (plainTitle(a.title) !== plainTitle(b.title)) return false
-  const last = surname(a.author).toLowerCase()
-  return !last || !b.author || b.author.toLowerCase().includes(last)
+  return !a.author || !b.author || sameAuthor(a.author, [b.author])
 }
 
 /**
@@ -112,12 +113,11 @@ export function isClubRead(
   club: ClubRead[]
 ): boolean {
   const title = plainTitle(book.title)
-  const last = surname(book.author).toLowerCase()
   return club.some((c) => {
     if (c.status !== 'finished' && c.status !== 'reading') return false
     if (plainTitle(c.title) !== title) return false
     // Two books can share a title; with both authors known they must agree.
-    if (last && c.author && !c.author.toLowerCase().includes(last)) return false
+    if (book.author && c.author && !sameAuthor(book.author, [c.author])) return false
     if (book.status === 'reading') return c.status === 'reading'
     const began = c.date_started ?? c.created_at.slice(0, 10)
     return book.date !== null && book.date >= began

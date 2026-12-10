@@ -1,3 +1,4 @@
+import { nameTokens, sameAuthor } from './names.ts'
 // Finding good book covers.
 //
 // Two free sources, neither needing an API key:
@@ -34,7 +35,8 @@ function normalize(text: string): string {
 }
 
 // Apple's catalogue is full of study guides and summaries of famous books.
-const NOT_THE_BOOK = /\b(summary|study guide|analysis|sparknotes|cliffsnotes|workbook|notes on|a guide to|conversation starters|trivia|book review)\b/i
+const NOT_THE_BOOK =
+  /\b(summary|study guide|analysis|sparknotes|cliffsnotes|workbook|notes on|a guide to|conversation starters|trivia|book review)\b/i
 
 function appleArtwork(url: string, size: string): string {
   return url.replace(/\/\d+x\d+[a-z]*\.(jpg|png)$/i, `/${size}.$1`)
@@ -49,8 +51,7 @@ async function searchApple(title: string, author: string | null): Promise<CoverO
   const data: { results?: AppleResult[] } = await res.json()
 
   const wantedTitle = normalize(title)
-  const authorWords = normalize(author ?? '').split(' ').filter((w) => w.length > 2)
-  const lastName = authorWords[authorWords.length - 1]
+  const hasAuthor = nameTokens(author ?? '').length > 0
 
   const scored: { option: CoverOption; score: number }[] = []
   for (const result of data.results ?? []) {
@@ -62,12 +63,15 @@ async function searchApple(title: string, author: string | null): Promise<CoverO
     const titleClose = gotTitle.startsWith(wantedTitle) || wantedTitle.startsWith(gotTitle)
     if (!titleExact && !titleClose) continue
 
-    const authorMatches = lastName ? normalize(result.artistName ?? '').includes(lastName) : true
+    // Any of the listed authors will do ("Neil Gaiman & Terry Pratchett").
+    const authorMatches = hasAuthor
+      ? sameAuthor(author, (result.artistName ?? '').split(/\s*(?:&|,| and )\s*/))
+      : true
     // With an author to go on, a different author means a different book.
-    if (lastName && !authorMatches) continue
+    if (hasAuthor && !authorMatches) continue
 
     scored.push({
-      score: (titleExact ? 2 : 1) + (authorMatches && lastName ? 1 : 0),
+      score: (titleExact ? 2 : 1) + (authorMatches && hasAuthor ? 1 : 0),
       option: {
         url: appleArtwork(result.artworkUrl100, COVER_SIZE),
         thumb: appleArtwork(result.artworkUrl100, THUMB_SIZE),
@@ -140,7 +144,7 @@ export async function searchCovers(title: string, author: string | null): Promis
   })
 }
 
-const within = <T,>(ms: number, work: Promise<T>): Promise<T | null> =>
+const within = <T>(ms: number, work: Promise<T>): Promise<T | null> =>
   Promise.race([work, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))])
 
 /**
@@ -151,7 +155,10 @@ const within = <T,>(ms: number, work: Promise<T>): Promise<T | null> =>
 export async function lookUpCover(title: string, author: string | null): Promise<string | null> {
   // Subtitles and series notes trip the searches up.
   const main = title.replace(/\s*[:(\[].*$/, '').trim() || title
-  const apple = await within(5000, searchApple(main, author).catch(() => []))
+  const apple = await within(
+    5000,
+    searchApple(main, author).catch(() => [])
+  )
   if (apple?.[0]) return apple[0].url
 
   const params = new URLSearchParams({

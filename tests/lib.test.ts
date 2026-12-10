@@ -244,3 +244,26 @@ test('personal stats come from the books, not from when they were logged', async
       names.includes('Completionist')
   )
 })
+
+test('author names match across script, accents, order, initials and suffixes', async () => {
+  const { sameAuthor, displayAuthor, nameTokens } = await import('../src/lib/names.ts')
+  assert.ok(sameAuthor('Haruki Murakami', ['村上春樹', 'MURAKAMI Haruki', 'Murakami Haruki']))
+  assert.ok(sameAuthor('Jo Nesbø', ['Jo Nesbo']))
+  assert.ok(sameAuthor('Peter Høeg', ['Peter Hoeg']))
+  assert.ok(sameAuthor('Karl Ove Knausgård', ['Karl Ove Knausgaard']))
+  assert.ok(sameAuthor('Kurt Vonnegut Jr.', ['Kurt Vonnegut']))
+  assert.ok(sameAuthor('Liu Cixin', ['Cixin Liu']))
+  assert.ok(sameAuthor('J.R.R. Tolkien', ['John Ronald Reuel Tolkien']))
+  assert.ok(sameAuthor('Fyodor Dostoevsky', ['Fyodor Dostoyevsky']))
+  assert.ok(sameAuthor('John le Carré', ['John Le Carre']))
+  assert.ok(!sameAuthor('Stephen King', ['Stephen Hawking']))
+  assert.ok(!sameAuthor('Haruki Murakami', ['村上春樹']))
+  assert.ok(!sameAuthor('Haruki Murakami', ['Ryu Murakami']))
+  assert.deepEqual(nameTokens('Kurt Vonnegut, Jr.'), ['kurt', 'vonnegut'])
+  assert.equal(
+    displayAuthor(['村上春樹'], ['Haruki MURAKAMI', 'Haruki Murakami', 'Murakami Haruki', 'MURAKAMI HARUKI', 'Murakami Haruki Kenkyūkai', 'Kharuki Murakami']),
+    'Haruki Murakami'
+  )
+  assert.equal(displayAuthor(['Jo Nesbø'], ['Jo Nesbo']), 'Jo Nesbø')
+  assert.equal(displayAuthor(['刘慈欣'], ['Cixin Liu', 'Cixin Liu; Liu Cixin', 'Liu Cixin']), 'Cixin Liu')
+})

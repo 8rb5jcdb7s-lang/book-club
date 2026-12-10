@@ -1,3 +1,4 @@
+import { nameTokens, sameAuthor } from './names.ts'
 const ENTITIES: Record<string, string> = {
   amp: '&',
   lt: '<',
@@ -34,7 +35,9 @@ export function cleanSynopsis(raw: string | null | undefined): string | null {
   // Open Library: everything after a rule, or from a "see also" style list on,
   // is housekeeping rather than synopsis.
   text = text.split(/\n\s*(?:-{3,}|\*{3,}|_{3,})\s*(?:\n|$)/)[0]
-  text = text.split(/\n\s*(?:\*\*)?(?:also contained in|contains|contained in|see also|sources?)\b[^\n]*:/i)[0]
+  text = text.split(
+    /\n\s*(?:\*\*)?(?:also contained in|contains|contained in|see also|sources?)\b[^\n]*:/i
+  )[0]
 
   text = text
     // "[1]: https://…" reference definitions and "([source][1])" notes
@@ -61,7 +64,9 @@ export function cleanSynopsis(raw: string | null | undefined): string | null {
 }
 
 const ENGLISH_WORDS = new Set(
-  'the and of a to in is that it for with as his her was on by an from their who but this are be at has have he she they not or one into when what'.split(' ')
+  'the and of a to in is that it for with as his her was on by an from their who but this are be at has have he she they not or one into when what'.split(
+    ' '
+  )
 )
 
 /** Whether a blurb reads as English (Apple also lists translated editions). */
@@ -76,7 +81,8 @@ const PRAISE =
   /best\s?sell|best books?\b|great american novels?|\bone of (?:the|time|npr|amazon|barack)|commemorative|in celebration of|favou?rite books?\b|book of the year|books of the year|editors'? choice|critics'? pick|essential read|must-read|will be reading|books you|\bnamed an? |\bwinner\b|\bwinning\b|finalist|(?:long|short)-?listed|\bprize\b|\baward\b|anniversary edition|most anticipated|notable books?|inspiration for|netflix|miniseries|motion picture|now a (?:major|hulu|series|film)|editorial reviews?|book club pick|\bedition\b|new introduction|new foreword/i
 
 // "Book two is available now!" and the like, wherever they turn up.
-const PLUGS = /[^.!?\n]*\b(?:is available now|available for pre-?order|coming soon)\b[^.!?\n]*[.!?]\s*/gi
+const PLUGS =
+  /[^.!?\n]*\b(?:is available now|available for pre-?order|coming soon)\b[^.!?\n]*[.!?]\s*/gi
 
 function isPraise(part: string): boolean {
   const text = part.trim()
@@ -167,8 +173,11 @@ export function matchesBook(
 ): boolean {
   const wanted = coreTitle(title)
   if (!wanted || !coreTitle(uncensor(gotTitle ?? '', title)).startsWith(wanted)) return false
-  const lastName = simplify(author ?? '').split(' ').pop()
-  return !lastName || simplify(gotAuthor ?? '').includes(lastName)
+  // No author to go on, or the same person under any spelling or co-credit.
+  return (
+    nameTokens(author ?? '').length === 0 ||
+    sameAuthor(author, (gotAuthor ?? '').split(/\s*(?:&|,| and )\s*/))
+  )
 }
 
 /**
@@ -178,5 +187,7 @@ export function matchesBook(
  */
 export function chooseSynopsis(candidates: (string | null | undefined)[]): string | null {
   const found = candidates.filter((c): c is string => Boolean(c && c.trim()))
-  return found.find((c) => c.length >= 400) ?? [...found].sort((a, b) => b.length - a.length)[0] ?? null
+  return (
+    found.find((c) => c.length >= 400) ?? [...found].sort((a, b) => b.length - a.length)[0] ?? null
+  )
 }

@@ -1,6 +1,7 @@
 import { bestCover } from './covers'
 import { chooseGenre } from './genres'
 import { chooseSynopsis, cleanSynopsis, matchesBook, pickBlurb } from './synopsis'
+import { displayAuthor, foldText, nameTokens, sameAuthor } from './names.ts'
 import { medianPages, type EditionPages } from './pageCount'
 
 export type BookLookupResult = {
@@ -129,9 +130,13 @@ export type BookMatch = {
   /** Small cover for the results list. */
   thumbUrl: string | null
   coverId: number | null
+  /** Every spelling the catalogue has for the author, for telling people apart. */
+  authorNames?: string[]
 }
 
 type SearchDoc = OpenLibraryDoc & {
+  /** Other spellings of the authors' names, e.g. the romanised form. */
+  author_alternative_name?: string[]
   edition_count?: number
   /** How many Open Library readers have shelved it: a popularity signal. */
   readinglog_count?: number
@@ -162,10 +167,7 @@ const NOT_ONE_BOOK = new RegExp(
 )
 
 function words(text: string): string[] {
-  return text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+  return foldText(text)
     .replace(/[^a-z0-9 ]/g, ' ')
     .split(' ')
     .filter(Boolean)
@@ -182,7 +184,7 @@ function titleKey(text: string): string {
 }
 
 const LEAN_FIELDS =
-  'key,title,author_name,first_publish_year,number_of_pages_median,cover_i,readinglog_count'
+  'key,title,author_name,author_alternative_name,first_publish_year,number_of_pages_median,cover_i,readinglog_count'
 
 /** Scores and orders search results by how well each title fits what was typed. */
 function rankMatches(query: string, docs: SearchDoc[]): BookMatch[] {
@@ -198,12 +200,14 @@ function rankMatches(query: string, docs: SearchDoc[]): BookMatch[] {
         ? editionTitle
         : doc.title
     if (!doc.key || !title || NOT_THE_BOOK.test(title) || NOT_ONE_BOOK.test(title)) return
-    // Prefer a name in Latin letters when the catalogue lists several.
-    const author = doc.author_name?.find((n) => /[a-z]/i.test(n)) ?? doc.author_name?.[0] ?? null
+    // Authors filed under another script (村上春樹) are shown, and matched,
+    // by the romanised name the catalogue also keeps.
+    const authorNames = [...(doc.author_name ?? []), ...(doc.author_alternative_name ?? [])]
+    const author = displayAuthor(doc.author_name ?? [], doc.author_alternative_name)
     if (author && /sparknotes|cliffsnotes|summary/i.test(author)) return
 
     const titleWords = words(title)
-    const authorWords = words(author ?? '')
+    const authorWords = [...new Set(authorNames.flatMap((name) => words(name)))]
     // Titles get typed with the spaces in different places ("green lights"
     // for "Greenlights"), so words are also looked for in the run-together title.
     const squashed = titleWords.join('')
@@ -244,6 +248,7 @@ function rankMatches(query: string, docs: SearchDoc[]): BookMatch[] {
         pageCount: doc.number_of_pages_median ?? null,
         thumbUrl: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg` : null,
         coverId: doc.cover_i ?? null,
+        authorNames,
       },
     })
   })
@@ -257,7 +262,7 @@ function rankMatches(query: string, docs: SearchDoc[]): BookMatch[] {
   const seenBooks = new Set<string>()
   for (const { match } of ranked) {
     const key = titleKey(match.title)
-    const surname = words(match.author ?? '').pop() ?? ''
+    const surname = nameTokens(match.author ?? '').pop() ?? ''
     if (seenBooks.has(`${key}|${surname}`) || (!surname && seenTitles.has(key))) continue
     seenBooks.add(`${key}|${surname}`)
     seenTitles.add(key)
@@ -352,7 +357,9 @@ export async function searchBooks(
   const extraSearches = Promise.all(
     [
       tokens.length >= 2
-        ? fetchDocs(`author=${encoded}&sort=readinglog&limit=8&lang=en&fields=${LEAN_FIELDS}`)
+        ? fetchDocs(
+            `author=${encoded}&sort=readinglog&limit=8&lang=en&fields=${LEAN_FIELDS},editions,editions.title`
+          )
         : Promise.resolve([]),
       ...joins.map((joined) =>
         fetchDocs(
@@ -396,11 +403,11 @@ export async function matchImportedBook(
 ): Promise<BookMatch | null> {
   // The name people call it by: no subtitle, series note or "..., or ...".
   const main = title.replace(/\s*([:(\[—–]|,? or,? ).*$/i, '').trim() || title
-  const surname = words(author ?? '').pop() ?? ''
+  const surname = nameTokens(author ?? '').pop() ?? ''
   const fetchDocs = async (params: string): Promise<SearchDoc[]> => {
     const res = await fetch(
       `https://openlibrary.org/search.json?${params}&limit=8&lang=en&fields=${LEAN_FIELDS},editions,editions.title`,
-      { signal: AbortSignal.timeout(8000) }
+      { signal: AbortSignal.timeout(12000) }
     )
     if (!res.ok) return []
     const data: { docs?: SearchDoc[] } = await res.json()
@@ -410,10 +417,19 @@ export async function matchImportedBook(
     rankMatches(main, docs).find((match) => {
       const got = titleKey(match.title)
       const wanted = titleKey(main)
-      if (!got || !(got === wanted || got.startsWith(`${wanted} `) || wanted.startsWith(`${got} `)))
+      const runTogether = got.replace(/ /g, '') === wanted.replace(/ /g, '')
+      if (
+        !got ||
+        !(
+          runTogether ||
+          got === wanted ||
+          got.startsWith(`${wanted} `) ||
+          wanted.startsWith(`${got} `)
+        )
+      )
         return false
       // A namesake by someone else is a different book.
-      return !surname || !match.author || words(match.author).includes(surname)
+      return !surname || !match.author || sameAuthor(author, match.authorNames ?? [match.author])
     }) ?? null
 
   const t = encodeURIComponent(main)
@@ -421,12 +437,28 @@ export async function matchImportedBook(
   const byTitle = await fetchDocs(`title=${t}${a}&sort=readinglog`).catch(() => [])
   const found = pick(byTitle)
   if (found) return found
-  // Translated books are filed under their original title; the general
-  // search still finds them by the English one.
-  const general = await fetchDocs(`q=${encodeURIComponent(`${main} ${surname}`.trim())}`).catch(
-    () => []
+
+  // Translated books are filed under their original title and author
+  // (海辺のカフカ, 村上春樹), where the title search can't see them; the general
+  // search finds them by their English edition. A title typed with a space
+  // the book doesn't have ("Green Lights") is tried run together.
+  const tokens = words(main)
+  const joined =
+    tokens.length >= 2 && tokens.length <= 4
+      ? tokens
+          .slice(0, -1)
+          .map((_, i) =>
+            [...tokens.slice(0, i), tokens[i] + tokens[i + 1], ...tokens.slice(i + 2)].join(' ')
+          )
+      : []
+  const wider = await Promise.all(
+    [
+      fetchDocs(`q=${encodeURIComponent(main)}`),
+      fetchDocs(`q=${encodeURIComponent(`${main} ${surname}`.trim())}`),
+      ...joined.map((title) => fetchDocs(`title=${encodeURIComponent(title)}${a}&sort=readinglog`)),
+    ].map((search) => search.catch(() => [] as SearchDoc[]))
   )
-  return pick(general)
+  return pick(wider.flat())
 }
 
 /** Every subject Open Library has for a work, across its editions. */
