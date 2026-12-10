@@ -68,3 +68,19 @@ test('page count falls back to the editions, reading text like "320 p."', async 
   assert.equal(medianPages([{ number_of_pages: 300 }, { number_of_pages: 320 }, { pagination: '900' }]), 320)
   assert.equal(medianPages([{}, { pagination: 'unpaged' }]), null)
 })
+
+test('emoji search matches by word, best first', async () => {
+  const { searchEmojis } = await import('../src/lib/emojiSearch.ts')
+  const data = {
+    '😀': ['grinning_face', 'smile', 'happy'],
+    '❤️': ['red_heart', 'love'],
+    '💔': ['broken_heart', 'sad'],
+    '📚': ['books', 'library', 'book'],
+    '💙': ['blue_heart', 'love'],
+  }
+  assert.deepEqual(searchEmojis(data, 'heart'), ['❤️', '💔', '💙'])
+  assert.deepEqual(searchEmojis(data, 'broken heart'), ['💔'])
+  assert.deepEqual(searchEmojis(data, 'boo'), ['📚'])
+  assert.deepEqual(searchEmojis(data, 'zzz'), [])
+  assert.deepEqual(searchEmojis(data, '  '), [])
+})

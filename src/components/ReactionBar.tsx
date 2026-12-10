@@ -1,6 +1,7 @@
 'use client'
 
 import { useOptimistic, useState, useTransition } from 'react'
+import { searchEmojis, type EmojiKeywords } from '@/lib/emojiSearch'
 import { setReaction } from '@/lib/actions/reactions'
 import {
   MORE_REACTIONS,
@@ -32,8 +33,8 @@ function toggled(list: ReactionSummary[], emoji: string): ReactionSummary[] {
 
 /**
  * Emoji reactions under a note or a quote. Tap one to add or take back your
- * own; the picker offers a few favourites, a grid of others, and a box to
- * type any emoji at all from the keyboard.
+ * own; the picker offers a grid of favourites and a box that searches every
+ * emoji by word (or takes one straight from the emoji keyboard).
  */
 export default function ReactionBar({
   target,
@@ -50,6 +51,15 @@ export default function ReactionBar({
   const [, startTransition] = useTransition()
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
+  // The words for every emoji, fetched the first time someone searches.
+  const [keywords, setKeywords] = useState<EmojiKeywords | null>(null)
+  // Only ones that can be saved as a reaction (leaves out the likes of keycap digits).
+  const results =
+    keywords && typed.trim()
+      ? searchEmojis(keywords, typed, 60)
+          .filter((e) => singleEmoji(e) === e)
+          .slice(0, 40)
+      : null
   const [failed, setFailed] = useState(false)
   const [shown, toggle] = useOptimistic(reactions, toggled)
 
@@ -79,7 +89,9 @@ export default function ReactionBar({
             aria-label={`${s.emoji} ${s.count}`}
             title={s.names.join(', ')}
             className={`reaction-pop inline-flex h-7 items-center gap-1 rounded-full border-2 px-2 text-xs font-extrabold tabular-nums transition-transform hover:-translate-y-0.5 active:scale-95 ${
-              s.mine ? 'border-ink bg-sun text-ink' : 'border-stone-300 bg-white text-stone-600 hover:border-ink'
+              s.mine
+                ? 'border-ink bg-sun text-ink'
+                : 'border-stone-300 bg-white text-stone-600 hover:border-ink'
             }`}
           >
             <span className="text-sm leading-none">{s.emoji}</span>
@@ -109,7 +121,7 @@ export default function ReactionBar({
       {open && (
         <div className="reaction-pop mt-2 w-fit max-w-full origin-top-left rounded-2xl border-2 border-ink bg-white p-2 shadow-[0_3px_0_0_var(--color-ink)]">
           <div className="grid grid-cols-8 gap-0.5">
-            {[...QUICK_REACTIONS, ...MORE_REACTIONS].map((emoji) => (
+            {(results ?? [...QUICK_REACTIONS, ...MORE_REACTIONS]).map((emoji) => (
               <button
                 key={emoji}
                 type="button"
@@ -124,11 +136,15 @@ export default function ReactionBar({
               </button>
             ))}
           </div>
+          {results?.length === 0 && (
+            <p className="px-1 py-2 text-xs text-stone-500">No emoji matches “{typed.trim()}”.</p>
+          )}
           <form
             className="mt-2 flex items-center gap-2 border-t-2 border-stone-200 pt-2"
             onSubmit={(e) => {
               e.preventDefault()
-              const emoji = singleEmoji(typed)
+              // Enter takes the first match.
+              const emoji = singleEmoji(typed) ?? results?.[0]
               if (emoji) react(emoji)
             }}
           >
@@ -139,9 +155,14 @@ export default function ReactionBar({
                 // Picking from the emoji keyboard is enough; no need to press Add.
                 const emoji = singleEmoji(e.target.value)
                 if (emoji) react(emoji)
+                else if (!keywords) {
+                  import('emojilib')
+                    .then((lib) => setKeywords((lib.default ?? lib) as EmojiKeywords))
+                    .catch(() => {})
+                }
               }}
-              placeholder="Or type any emoji"
-              aria-label="Any emoji"
+              placeholder="Search all emojis, e.g. heart"
+              aria-label="Search all emojis"
               className="input h-9 min-w-0 flex-1 py-1"
               autoComplete="off"
             />
