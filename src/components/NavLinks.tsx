@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { tabFor } from '@/lib/navTab'
 
 const links = [
   { href: '/', label: 'Home' },
@@ -10,8 +11,8 @@ const links = [
   { href: '/stats', label: 'Stats' },
 ]
 
-export default function NavLinks() {
-  const pathname = usePathname()
+export default function NavLinks({ bookTabs }: { bookTabs: Record<string, string> }) {
+  const current = tabFor(usePathname(), bookTabs)
 
   return (
     <nav
@@ -19,8 +20,7 @@ export default function NavLinks() {
       className="hidden items-center gap-1 sm:flex"
     >
       {links.map((link) => {
-        const isActive =
-          link.href === '/' ? pathname === '/' : pathname.startsWith(link.href)
+        const isActive = link.href === current
         return (
           <Link
             key={link.href}

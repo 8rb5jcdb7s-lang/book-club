@@ -14,9 +14,9 @@ export default async function Nav() {
 
   if (!user) return null
 
-  const [{ data: profile }, { data: finished }, { data: mine }] = await Promise.all([
+  const [{ data: profile }, { data: books }, { data: mine }] = await Promise.all([
     supabase.from('profiles').select('display_name, avatar_url').eq('id', user.id).single(),
-    supabase.from('books').select('id').eq('status', 'finished'),
+    supabase.from('books').select('id, status'),
     supabase.from('ratings_notes').select('*').eq('user_id', user.id),
   ])
   // Finished books this member hasn't scored or marked "did not finish":
@@ -24,7 +24,13 @@ export default async function Nav() {
   const settled = new Set(
     (mine ?? []).filter((r) => r.rating !== null || r.did_not_finish).map((r) => r.book_id)
   )
-  const unrated = (finished ?? []).filter((b) => !settled.has(b.id)).length
+  const unrated = (books ?? []).filter((b) => b.status === 'finished' && !settled.has(b.id)).length
+  // Books the club hasn't read yet light up their own tab, not History.
+  const bookTabs: Record<string, string> = {}
+  for (const b of books ?? []) {
+    if (b.status === 'queued') bookTabs[b.id] = '/want-to-read'
+    else if (b.status === 'reading') bookTabs[b.id] = '/'
+  }
 
   return (
     <>
@@ -76,7 +82,7 @@ export default async function Nav() {
             <span className="font-serif text-xl font-semibold text-stone-900">Book Club</span>
           </Link>
 
-          <NavLinks />
+          <NavLinks bookTabs={bookTabs} />
 
           <div className="hidden items-center gap-2 sm:ml-auto sm:flex">
             <UserMenu
@@ -89,6 +95,7 @@ export default async function Nav() {
       </header>
       <AppBadge count={unrated} />
       <TabBar
+        bookTabs={bookTabs}
         userId={user.id}
         name={profile?.display_name ?? user.email ?? '?'}
         avatarUrl={profile?.avatar_url ?? null}

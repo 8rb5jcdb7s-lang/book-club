@@ -49,3 +49,15 @@ test('only a single emoji counts as a reaction', () => {
   assert.equal(singleEmoji('🔥'), '🔥')
   assert.equal(singleEmoji('hello'), null)
 })
+
+test('a book the club has not read lights up its own tab', async () => {
+  const { tabFor } = await import('../src/lib/navTab.ts')
+  const tabs = { queued: '/want-to-read', reading: '/' }
+  assert.equal(tabFor('/books/queued', tabs), '/want-to-read')
+  assert.equal(tabFor('/books/queued/edit', tabs), '/want-to-read')
+  assert.equal(tabFor('/books/reading', tabs), '/')
+  assert.equal(tabFor('/books/finished', tabs), '/books')
+  assert.equal(tabFor('/books', tabs), '/books')
+  assert.equal(tabFor('/', tabs), '/')
+  assert.equal(tabFor('/profile', tabs), null)
+})

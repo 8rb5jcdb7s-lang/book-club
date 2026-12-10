@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import Avatar from '@/components/Avatar'
+import { tabFor } from '@/lib/navTab'
 
 const ICONS: Record<string, React.ReactNode> = {
   home: <path d="M4 11.5 12 4l8 7.5M6.5 10v9.5h4v-5h3v5h4V10" />,
@@ -38,13 +39,17 @@ export default function TabBar({
   userId,
   name,
   avatarUrl,
+  bookTabs,
 }: {
   userId: string
   name: string
   avatarUrl: string | null
+  /** Books the club hasn't read yet, and the tab each belongs to. */
+  bookTabs: Record<string, string>
 }) {
   const pathname = usePathname()
-  const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href))
+  const current = tabFor(pathname, bookTabs)
+  const isActive = (href: string) => href === current
   const youActive = pathname.startsWith('/profile') || pathname === `/members/${userId}`
 
   const item = (active: boolean) =>
