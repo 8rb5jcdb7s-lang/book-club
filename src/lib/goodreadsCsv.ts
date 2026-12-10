@@ -49,6 +49,28 @@ export function parseCsv(text: string): string[][] {
   return rows
 }
 
+/**
+ * The name a book goes by, the way our own search shows it: Goodreads' full
+ * catalogue title without the series note, the subtitle or the "..., or ..."
+ * alternative. "The Hobbit, or There and Back Again" becomes "The Hobbit".
+ * A subtitle that says which volume it is stays ("My Struggle: Book Two").
+ */
+export function commonTitle(full: string): string {
+  let title = full
+    .replace(/\s+/g, ' ')
+    .trim()
+    // "Dune (Dune, #1)", "The Laws of Medicine (TED Books)"
+    .replace(/\s*\([^()]*\)\s*$/, '')
+  const colon = title.search(/\s*[:—–] /)
+  if (colon > 0 && !/^\W*(book|volume|vol\.?|part)\b|^\W*\d/i.test(title.slice(colon))) {
+    title = title.slice(0, colon)
+  }
+  title = title.replace(/(.{3,}?), or,? .+$/i, '$1')
+  // A title wrapped in quotes keeps them only if they still pair up.
+  if (/^"[^"]*$/.test(title)) title = title.slice(1)
+  return title.trim() || full.trim()
+}
+
 // Goodreads writes dates as 2024/05/31.
 function isoDate(value: string): string | null {
   const m = value.trim().match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/)
@@ -115,9 +137,8 @@ export function readGoodreadsExport(text: string): {
     const review = plainText(cell(row, 'my review'))
     books.push({
       goodreads_book_id: id,
-      // "Dune (Dune, #1)" reads better as "Dune".
-      title: title.replace(/\s*\([^()]*#\d+[^()]*\)\s*$/, '') || title,
-      author: cell(row, 'author') || null,
+      title: commonTitle(title),
+      author: cell(row, 'author').replace(/\s+/g, ' ') || null,
       isbn: isbn || null,
       page_count: wholeNumber(cell(row, 'number of pages'), 20000),
       publish_year:

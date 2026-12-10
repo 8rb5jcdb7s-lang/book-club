@@ -63,6 +63,8 @@ export default function PersonalShelf({
   const [showAll, setShowAll] = useState(false)
   const [sort, setSort] = useState<PersonalSort>('recent')
   const [search, setSearch] = useState('')
+  // The add box stays folded away behind a button until it's wanted.
+  const [adding, setAdding] = useState(books.length === 0)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [found, setFound] = useState<{ books: ImportedBook[]; skipped: number } | null>(null)
@@ -206,8 +208,28 @@ export default function PersonalShelf({
 
   return (
     <div className="space-y-5">
-      {isOwner && (
+      {isOwner && !adding && (
+        <button
+          type="button"
+          onClick={() => {
+            setAdding(true)
+            requestAnimationFrame(() => document.getElementById('personal-title')?.focus())
+          }}
+          className="btn btn-secondary btn-sm"
+        >
+          + Add a book
+        </button>
+      )}
+      {isOwner && adding && (
         <div className="card relative z-20 space-y-3 p-4">
+          <button
+            type="button"
+            onClick={() => setAdding(false)}
+            aria-label="Close"
+            className="absolute top-2 right-3 text-xl leading-none font-bold text-stone-400 hover:text-ink"
+          >
+            ×
+          </button>
           <div>
             <label htmlFor="personal-title" className="label">
               Add a book you read outside the club
@@ -345,7 +367,7 @@ export default function PersonalShelf({
                   title={book.title}
                   author={book.author}
                   className="aspect-[2/3] w-full"
-                  size="sm"
+                  size="md"
                 />
                 {book.status === 'reading' && (
                   <span className="chip absolute -top-2 -right-1 bg-sky-200 px-2 text-[10px] shadow-[0_2px_0_0_var(--color-ink)]">

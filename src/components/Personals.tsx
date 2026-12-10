@@ -1,4 +1,5 @@
 import PersonalShelf from '@/components/PersonalShelf'
+import PersonalStats from '@/components/PersonalStats'
 import { todayStr } from '@/lib/dates'
 import { withoutClubReads, type ClubRead, type PersonalBook } from '@/lib/personals'
 import { createClient } from '@/lib/supabase/server'
@@ -52,6 +53,7 @@ export default async function Personals({
         </p>
       </div>
       <PersonalShelf books={books} isOwner={isMe} today={todayStr()} />
+      <PersonalStats books={books} isMe={isMe} />
     </section>
   )
 }

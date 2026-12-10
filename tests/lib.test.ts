@@ -182,3 +182,62 @@ test('personals: the club reading is left out, an earlier read stays', async () 
   assert.equal(isClubRead({ ...mine, date: null }, club), false)
   assert.equal(isClubRead({ ...mine, author: 'Someone Else', date: '2026-09-17' }, club), false)
 })
+
+test('goodreads titles are shortened to the name the book goes by', async () => {
+  const { commonTitle } = await import('../src/lib/goodreadsCsv.ts')
+  const cases: [string, string][] = [
+    ['The Hobbit, or There and Back Again', 'The Hobbit'],
+    ['Blood Meridian, or, the Evening Redness in the West', 'Blood Meridian'],
+    ['Dune (Dune, #1)', 'Dune'],
+    ['Sapiens: A Brief History of Humankind', 'Sapiens'],
+    ['My Struggle: Book Two', 'My Struggle: Book Two'],
+    ['Chronicles, Volume One', 'Chronicles, Volume One'],
+    [
+      'The Laws of Medicine: Field Notes from an Uncertain Science (TED Books)',
+      'The Laws of Medicine',
+    ],
+    [
+      '"Surely You\'re Joking, Mr. Feynman!": Adventures of a Curious Character',
+      '"Surely You\'re Joking, Mr. Feynman!"',
+    ],
+    ['Girl, Interrupted', 'Girl, Interrupted'],
+    ['1984', '1984'],
+    ['Life or Death', 'Life or Death'],
+  ]
+  for (const [full, short] of cases) assert.equal(commonTitle(full), short)
+})
+
+test('personal stats come from the books, not from when they were logged', async () => {
+  const { personalStats } = await import('../src/lib/personals.ts')
+  const book = (i: number, extra: object) => ({
+    id: String(i),
+    user_id: 'u',
+    title: `Book ${i}`,
+    author: i < 4 ? 'Stephen  King' : `Author ${i}`,
+    cover_url: null,
+    page_count: 600,
+    publish_year: 1990 + i,
+    status: 'read' as const,
+    rating: 5,
+    date_started: null,
+    date_finished: null,
+    note: null,
+    source: 'goodreads' as const,
+    created_at: '2024-04-01T00:00:00Z',
+    ...extra,
+  })
+  const stats = personalStats(
+    [0, 1, 2, 3, 4, 5].map((i) => book(i, {})).concat(book(9, { status: 'reading' }))
+  )
+  assert.equal(stats.count, 6)
+  assert.equal(stats.pages, 3600)
+  assert.equal(stats.averagePages, 600)
+  assert.deepEqual(stats.ratingCounts, [0, 0, 0, 0, 6])
+  assert.deepEqual(stats.authors[0], { name: 'Stephen King', count: 4 })
+  const names = stats.traits.map((t: { name: string }) => t.name)
+  assert.ok(
+    names.includes('Doorstop hauler') &&
+      names.includes('Easy to please') &&
+      names.includes('Completionist')
+  )
+})

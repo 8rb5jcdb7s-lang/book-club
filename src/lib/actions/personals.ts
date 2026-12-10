@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { bookDetails, type BookMatch } from '@/lib/bookApi'
+import { bookDetails, matchImportedBook, type BookMatch } from '@/lib/bookApi'
 import { lookUpCover } from '@/lib/covers'
 import { todayStr } from '@/lib/dates'
 import type { ImportedBook } from '@/lib/goodreadsCsv'
@@ -145,20 +145,28 @@ export async function importGoodreadsBooks(
   const rows = await Promise.all(
     mine.map(async (b) => {
       const isbn = b.isbn && /^[0-9Xx]{10,13}$/.test(b.isbn) ? b.isbn : null
-      const found = await lookUpCover(String(b.title), b.author).catch(() => null)
+      // Which book of our own catalogue it is, for the cover and page count.
+      // The title arrives already shortened to the name the book goes by.
+      const match = await matchImportedBook(String(b.title), b.author).catch(() => null)
+      const title = String(b.title)
+      const author = b.author
+      const found =
+        (await lookUpCover(title, author).catch(() => null)) ??
+        (match?.coverId ? `https://covers.openlibrary.org/b/id/${match.coverId}-L.jpg` : null)
       return {
         user_id: user.id,
         goodreads_book_id: String(b.goodreads_book_id).slice(0, 40),
-        title: String(b.title).slice(0, 300),
-        author: b.author ? String(b.author).slice(0, 200) : null,
+        title: title.slice(0, 300),
+        author: author ? String(author).slice(0, 200) : null,
+        open_library_id: match?.key ?? null,
         // Found the way the rest of the site finds covers; failing that, Open
         // Library's picture of that exact edition. The page draws a cover if
         // there's still none.
         cover_url:
           found ??
           (isbn ? `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false` : null),
-        page_count: b.page_count,
-        publish_year: b.publish_year,
+        page_count: b.page_count ?? match?.pageCount ?? null,
+        publish_year: b.publish_year ?? match?.year ?? null,
         status: b.status === 'reading' ? 'reading' : 'read',
         rating: b.rating !== null && b.rating >= 1 && b.rating <= 5 ? b.rating : null,
         date_finished: b.status === 'read' ? b.date_finished : null,

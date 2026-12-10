@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState } from 'react'
+import { useActionState, useState } from 'react'
 import { confirmDialog } from '@/lib/confirm'
 import { addQuote, deleteQuote, type QuoteFormState } from '@/lib/actions/quotes'
 import Responses from '@/components/Responses'
@@ -24,10 +24,8 @@ export default function QuoteList({
   /** Replies by quote id; null until the comments table exists. */
   replies?: Record<string, Reply[]> | null
 }) {
-  const [state, formAction, pending] = useActionState<QuoteFormState, FormData>(
-    addQuote,
-    undefined
-  )
+  const [state, formAction, pending] = useActionState<QuoteFormState, FormData>(addQuote, undefined)
+  const [open, setOpen] = useState(false)
 
   return (
     <div className="space-y-4">
@@ -73,7 +71,27 @@ export default function QuoteList({
         </ul>
       )}
 
-      <form action={formAction} className="card space-y-3 p-4">
+      {!open && (
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true)
+            requestAnimationFrame(() => document.getElementById('quote_text')?.focus())
+          }}
+          className="btn btn-secondary btn-sm"
+        >
+          + Add a quote
+        </button>
+      )}
+      <form action={formAction} hidden={!open} className="card relative space-y-3 p-4">
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          aria-label="Close"
+          className="absolute top-2 right-3 text-xl leading-none font-bold text-stone-400 hover:text-ink"
+        >
+          ×
+        </button>
         <input type="hidden" name="book_id" value={bookId} />
         <label htmlFor="quote_text" className="label">
           Add a favorite quote

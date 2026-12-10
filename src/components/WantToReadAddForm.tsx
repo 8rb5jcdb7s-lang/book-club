@@ -12,6 +12,7 @@ export default function WantToReadAddForm() {
   const [title, setTitle] = useState('')
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null)
   const [isPending, startTransition] = useTransition()
+  const [open, setOpen] = useState(false)
 
   function add(match: BookMatch | null) {
     const typed = title.trim()
@@ -29,8 +30,31 @@ export default function WantToReadAddForm() {
     })
   }
 
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setOpen(true)
+          requestAnimationFrame(() => document.getElementById('want-title')?.focus())
+        }}
+        className="btn btn-secondary btn-sm"
+      >
+        + Add a book
+      </button>
+    )
+  }
+
   return (
     <div className="card relative z-20 p-4">
+      <button
+        type="button"
+        onClick={() => setOpen(false)}
+        aria-label="Close"
+        className="absolute top-2 right-3 text-xl leading-none font-bold text-stone-400 hover:text-ink"
+      >
+        ×
+      </button>
       <label htmlFor="want-title" className="label">
         Add a book to the list
       </label>
@@ -53,8 +77,8 @@ export default function WantToReadAddForm() {
         </p>
       ) : (
         <p className="hint">
-          Pick the right book from the matches and its cover, author and synopsis are filled in.
-          Add the author’s name to narrow it down.
+          Pick the right book from the matches and its cover, author and synopsis are filled in. Add
+          the author’s name to narrow it down.
         </p>
       )}
     </div>

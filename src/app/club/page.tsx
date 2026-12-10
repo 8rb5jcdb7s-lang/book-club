@@ -4,7 +4,7 @@ import Avatar from '@/components/Avatar'
 import BookCover from '@/components/BookCover'
 import { formatDate } from '@/lib/dates'
 import { memberBadges, type Vote } from '@/lib/funStats'
-import { withoutClubReads, type PersonalBook } from '@/lib/personals'
+import { personalStats, withoutClubReads, type PersonalBook } from '@/lib/personals'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/supabase/user'
 import type { Book, BookFinish, Profile, Quote, RatingNote } from '@/lib/types'
@@ -79,6 +79,9 @@ export default async function ClubPage() {
     const read = mine
       .filter((p) => p.status === 'read')
       .sort((a, b) => (b.date_finished ?? '').localeCompare(a.date_finished ?? ''))
+    const stats = personalStats(mine)
+    const rated = allRatings.filter((r) => r.user_id === member.id && r.rating !== null)
+    const top = [...rated].sort((a, b) => (b.rating as number) - (a.rating as number))[0]
     const scores = allRatings
       .filter((r) => r.user_id === member.id && r.rating !== null)
       .map((r) => r.rating as number)
@@ -86,6 +89,10 @@ export default async function ClubPage() {
       member,
       reading: mine.filter((p) => p.status === 'reading'),
       lastRead: read.find((p) => p.date_finished) ?? null,
+      // The last one is already shown large; these are the ones before it.
+      recent: read.filter((p) => p.cover_url).slice(1, 8),
+      stats,
+      favourite: top ? { book: bookById.get(top.book_id), score: top.rating as number } : null,
       personalCount: read.length,
       clubCount: scores.length,
       clubAverage: scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null,
@@ -155,7 +162,18 @@ export default async function ClubPage() {
 
       <ul className="grid gap-4 sm:grid-cols-2">
         {cards.map(
-          ({ member, reading, lastRead, personalCount, clubCount, clubAverage, badges }) => (
+          ({
+            member,
+            reading,
+            lastRead,
+            recent,
+            stats,
+            favourite,
+            personalCount,
+            clubCount,
+            clubAverage,
+            badges,
+          }) => (
             <li key={member.id}>
               <Link
                 href={`/members/${member.id}`}
@@ -218,6 +236,62 @@ export default async function ClubPage() {
                       )}
                     </div>
                   </div>
+                )}
+
+                {personalCount >= 5 && (
+                  <div className="space-y-2">
+                    {stats.traits.length > 0 && (
+                      <ul className="flex flex-wrap gap-1.5">
+                        {stats.traits.slice(0, 3).map((trait) => (
+                          <li
+                            key={trait.name}
+                            className="chip px-2 py-0.5 text-xs"
+                            title={trait.why}
+                          >
+                            <span aria-hidden>{trait.emoji}</span> {trait.name}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <p className="text-xs font-bold text-stone-500">
+                      {[
+                        stats.averageRating !== null
+                          ? `${stats.averageRating.toFixed(1)}★ personal average`
+                          : '',
+                        stats.pages > 0 ? `${stats.pages.toLocaleString('en-US')} pages` : '',
+                        stats.authors[0] && stats.authors[0].count > 1
+                          ? `most read: ${stats.authors[0].name}`
+                          : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                    {recent.length > 0 && (
+                      <div className="flex gap-1.5">
+                        {recent.map((p) => (
+                          <BookCover
+                            key={p.id}
+                            coverUrl={p.cover_url}
+                            title={p.title}
+                            author={p.author}
+                            className="h-[3.75rem] w-10 shrink-0"
+                            size="sm"
+                            whole
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {favourite?.book && (
+                  <p className="text-sm text-stone-700">
+                    <span className="eyebrow mr-1.5">Club favourite</span>
+                    <span className="font-serif font-semibold text-ink">
+                      {favourite.book.title}
+                    </span>
+                    <span className="text-stone-500"> · {favourite.score}/10</span>
+                  </p>
                 )}
 
                 {badges.length > 0 && (

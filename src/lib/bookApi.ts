@@ -34,7 +34,12 @@ type OpenLibraryEditionsResponse = {
   entries?: OpenLibraryEdition[]
 }
 
-type AppleBook = { trackName?: string; artistName?: string; genres?: string[]; description?: string }
+type AppleBook = {
+  trackName?: string
+  artistName?: string
+  genres?: string[]
+  description?: string
+}
 
 /**
  * What Apple Books knows about a book, if it can be found: its genres (most
@@ -51,7 +56,9 @@ async function getAppleBook(
   if (!res.ok) return { genres: [], description: null }
   const data: { results?: AppleBook[] } = await res.json()
 
-  const matches = (data.results ?? []).filter((r) => matchesBook(title, author, r.trackName, r.artistName))
+  const matches = (data.results ?? []).filter((r) =>
+    matchesBook(title, author, r.trackName, r.artistName)
+  )
   // Without an author to check against, a same-titled book's blurb is too
   // easy to pick up by mistake.
   const description = author ? pickBlurb(matches.map((r) => r.description)) : null
@@ -169,7 +176,9 @@ function words(text: string): string[] {
  * "glass castle" is an exact match for "The Glass Castle: A Memoir".
  */
 function titleKey(text: string): string {
-  return words(text.replace(/\s*[:(\[—–].*$/, '')).join(' ').replace(/^(the|a|an) /, '')
+  return words(text.replace(/\s*[:(\[—–].*$/, ''))
+    .join(' ')
+    .replace(/^(the|a|an) /, '')
 }
 
 const LEAN_FIELDS =
@@ -190,8 +199,7 @@ function rankMatches(query: string, docs: SearchDoc[]): BookMatch[] {
         : doc.title
     if (!doc.key || !title || NOT_THE_BOOK.test(title) || NOT_ONE_BOOK.test(title)) return
     // Prefer a name in Latin letters when the catalogue lists several.
-    const author =
-      doc.author_name?.find((n) => /[a-z]/i.test(n)) ?? doc.author_name?.[0] ?? null
+    const author = doc.author_name?.find((n) => /[a-z]/i.test(n)) ?? doc.author_name?.[0] ?? null
     if (author && /sparknotes|cliffsnotes|summary/i.test(author)) return
 
     const titleWords = words(title)
@@ -247,7 +255,10 @@ function rankMatches(query: string, docs: SearchDoc[]): BookMatch[] {
   const titles = new Set(kept.map((m) => titleKey(m.title)))
   return kept
     .filter((m) => {
-      const base = titleKey(m.title).replace(/ (trilogy|series|saga|collection|chronicles|quartet)$/, '')
+      const base = titleKey(m.title).replace(
+        / (trilogy|series|saga|collection|chronicles|quartet)$/,
+        ''
+      )
       return base === titleKey(m.title) || !titles.has(base)
     })
     .slice(0, 6)
@@ -325,6 +336,52 @@ export async function searchBooks(
   // Only a complete answer is worth remembering.
   if (popular && general) searchCache.set(cacheKey, matches)
   return matches
+}
+
+/**
+ * The book in our own catalogue search that an imported one (a Goodreads
+ * title and author) most likely is, so imported books are named and pictured
+ * the same way as ones picked from the search: "The Hobbit", not "The Hobbit,
+ * or There and Back Again". Null when nothing fits both the title and the
+ * author; the caller then keeps what the import said.
+ */
+export async function matchImportedBook(
+  title: string,
+  author: string | null
+): Promise<BookMatch | null> {
+  // The name people call it by: no subtitle, series note or "..., or ...".
+  const main = title.replace(/\s*([:(\[—–]|,? or,? ).*$/i, '').trim() || title
+  const surname = words(author ?? '').pop() ?? ''
+  const fetchDocs = async (params: string): Promise<SearchDoc[]> => {
+    const res = await fetch(
+      `https://openlibrary.org/search.json?${params}&limit=8&lang=en&fields=${LEAN_FIELDS},editions,editions.title`,
+      { signal: AbortSignal.timeout(8000) }
+    )
+    if (!res.ok) return []
+    const data: { docs?: SearchDoc[] } = await res.json()
+    return data.docs ?? []
+  }
+  const pick = (docs: SearchDoc[]) =>
+    rankMatches(main, docs).find((match) => {
+      const got = titleKey(match.title)
+      const wanted = titleKey(main)
+      if (!got || !(got === wanted || got.startsWith(`${wanted} `) || wanted.startsWith(`${got} `)))
+        return false
+      // A namesake by someone else is a different book.
+      return !surname || !match.author || words(match.author).includes(surname)
+    }) ?? null
+
+  const t = encodeURIComponent(main)
+  const a = surname ? `&author=${encodeURIComponent(surname)}` : ''
+  const byTitle = await fetchDocs(`title=${t}${a}&sort=readinglog`).catch(() => [])
+  const found = pick(byTitle)
+  if (found) return found
+  // Translated books are filed under their original title; the general
+  // search still finds them by the English one.
+  const general = await fetchDocs(`q=${encodeURIComponent(`${main} ${surname}`.trim())}`).catch(
+    () => []
+  )
+  return pick(general)
 }
 
 /** Every subject Open Library has for a work, across its editions. */
