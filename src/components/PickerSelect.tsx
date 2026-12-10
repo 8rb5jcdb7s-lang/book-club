@@ -11,10 +11,13 @@ export default function PickerSelect({
   bookId,
   pickedBy,
   members,
+  locked = false,
 }: {
   bookId: string
   pickedBy: string | null
   members: Member[]
+  /** Show the name only, with no way to change it. */
+  locked?: boolean
 }) {
   const [editing, setEditing] = useState(false)
   const [isPending, startTransition] = useTransition()
@@ -74,13 +77,15 @@ export default function PickerSelect({
       ) : (
         <span className="text-stone-400">Not set</span>
       )}
-      <button
-        type="button"
-        onClick={() => setEditing(true)}
-        className="text-xs font-medium text-accent hover:underline"
-      >
-        Change
-      </button>
+      {!locked && (
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          className="text-xs font-medium text-accent hover:underline"
+        >
+          Change
+        </button>
+      )}
     </span>
   )
 }

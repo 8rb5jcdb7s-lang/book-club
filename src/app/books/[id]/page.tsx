@@ -145,7 +145,15 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
   if (book.genre) facts.push({ label: 'Genre', value: book.genre })
   facts.push({
     label: book.status === 'queued' ? 'Suggested by' : 'Picked by',
-    value: <PickerSelect bookId={book.id} pickedBy={book.picked_by} members={members ?? []} />,
+    value: (
+      <PickerSelect
+        bookId={book.id}
+        pickedBy={book.picked_by}
+        members={members ?? []}
+        // A suggestion always belongs to whoever added it to the list.
+        locked={book.status === 'queued' && Boolean(book.picked_by)}
+      />
+    ),
   })
   if (book.date_started) facts.push({ label: 'Started', value: formatDate(book.date_started) })
   if (book.date_finished) facts.push({ label: 'Finished', value: formatDate(book.date_finished) })

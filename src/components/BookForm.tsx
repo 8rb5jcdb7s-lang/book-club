@@ -46,9 +46,7 @@ export default function BookForm({
   const [dateStarted, setDateStarted] = useState(book?.date_started ?? (isEdit ? '' : today))
   const [dateFinished, setDateFinished] = useState(book?.date_finished ?? '')
   const [targetFinishDate, setTargetFinishDate] = useState(book?.target_finish_date ?? '')
-  const [lookupStatus, setLookupStatus] = useState<'idle' | 'loading' | 'done' | 'error'>(
-    'idle'
-  )
+  const [lookupStatus, setLookupStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
 
   async function handlePick(match: BookMatch) {
     setLookupStatus('loading')
@@ -218,32 +216,34 @@ export default function BookForm({
           ))}
         </div>
         {!isEdit && status === 'reading' && (
-          <p className="hint">
-            The book you&apos;re reading now (if any) moves to History.
-          </p>
+          <p className="hint">The book you&apos;re reading now (if any) moves to History.</p>
         )}
       </fieldset>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="picked_by" className="label">
-            {status === 'queued' ? 'Suggested by' : 'Picked by'}
-          </label>
-          <select
-            id="picked_by"
-            name="picked_by"
-            value={pickedBy}
-            onChange={(e) => setPickedBy(e.target.value)}
-            className="input"
-          >
-            <option value="">—</option>
-            {profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.display_name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {/* A suggestion belongs to whoever adds it, so there's nothing to choose
+            while the book stays on the list. */}
+        {!(status === 'queued' && (!isEdit || (book?.status === 'queued' && book.picked_by))) && (
+          <div>
+            <label htmlFor="picked_by" className="label">
+              {status === 'queued' ? 'Suggested by' : 'Picked by'}
+            </label>
+            <select
+              id="picked_by"
+              name="picked_by"
+              value={pickedBy}
+              onChange={(e) => setPickedBy(e.target.value)}
+              className="input"
+            >
+              <option value="">—</option>
+              {profiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.display_name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {status !== 'queued' && (
           <div>

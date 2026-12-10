@@ -5,7 +5,10 @@ import { createClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/supabase/user'
 
 /** Adds or removes the signed-in member's thumbs-up on a want-to-read book. */
-export async function setVote(bookId: string, voted: boolean): Promise<{ error?: string } | undefined> {
+export async function setVote(
+  bookId: string,
+  voted: boolean
+): Promise<{ error?: string; reason?: 'own' } | undefined> {
   const supabase = await createClient()
 
   const {
@@ -20,7 +23,9 @@ export async function setVote(bookId: string, voted: boolean): Promise<{ error?:
       .select('picked_by')
       .eq('id', bookId)
       .maybeSingle()
-    if (book?.picked_by === user.id) return { error: 'You can’t upvote your own suggestion.' }
+    if (book?.picked_by === user.id) {
+      return { error: 'You can’t upvote your own suggestion.', reason: 'own' }
+    }
   }
 
   const { error } = voted

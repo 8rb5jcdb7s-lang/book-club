@@ -23,12 +23,18 @@ export default function VoteButton({
 }) {
   const [, startTransition] = useTransition()
   const [failed, setFailed] = useState(false)
+  const OWN = 'You suggested this one, so you can’t upvote it. The thumbs-up is for everyone else.'
   const [optimisticVoted, setOptimisticVoted] = useOptimistic(voted)
 
   // Show the new count straight away, before the server has answered.
   const count = voterNames.length + (optimisticVoted === voted ? 0 : optimisticVoted ? 1 : -1)
 
   function toggle() {
+    // Say why instead of silently doing nothing (phones have no hover text).
+    if (own) {
+      toast(OWN)
+      return
+    }
     const next = !optimisticVoted
     setFailed(false)
     startTransition(async () => {
@@ -37,9 +43,8 @@ export default function VoteButton({
       if (result?.error) {
         setFailed(true)
         toast(
-          result.error.startsWith('You can’t')
-            ? result.error
-            : 'Couldn’t save your vote. Try again.',
+          // The page was open since before the rule: the server still says no.
+          result.reason === 'own' ? OWN : 'Couldn’t save your vote. Try again.',
           'error'
         )
       }
@@ -52,7 +57,7 @@ export default function VoteButton({
     <button
       type="button"
       onClick={toggle}
-      disabled={own}
+      aria-disabled={own || undefined}
       aria-pressed={optimisticVoted}
       aria-label={
         own

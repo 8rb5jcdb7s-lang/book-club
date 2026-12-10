@@ -157,10 +157,16 @@ export async function createBook(
 
   const isReading = fields.status === 'reading'
   const previouslyActive = isReading ? await finishActiveBooks(supabase) : []
+  // A book added to the Want to Read list is suggested by whoever adds it.
+  const {
+    data: { user },
+  } = await getSessionUser(supabase)
+  const suggester = fields.status === 'queued' && user ? { picked_by: user.id } : {}
 
   const { data: created, error } = await withYearFallback(
     {
       ...fields,
+      ...suggester,
       open_library_id: str(formData, 'open_library_id'),
       date_started: fields.status === 'queued' ? null : fields.date_started,
       date_finished: fields.status === 'finished' ? (fields.date_finished ?? todayStr()) : null,
@@ -293,6 +299,16 @@ export async function finishBook(bookId: string): Promise<ActionResult> {
 /** Corrects who picked (or suggested) a book. */
 export async function updatePicker(bookId: string, pickedBy: string | null): Promise<ActionResult> {
   const supabase = await createClient()
+  // On the Want to Read list the suggester is whoever added the book, for good.
+  const { data: book } = await supabase
+    .from('books')
+    .select('status, picked_by')
+    .eq('id', bookId)
+    .maybeSingle()
+  if (book?.status === 'queued' && book.picked_by) {
+    return { error: 'The suggester of a book on the list can’t be changed.' }
+  }
+
   const { error } = await supabase.from('books').update({ picked_by: pickedBy }).eq('id', bookId)
   if (error) return { error: friendlyError(error) }
 
@@ -336,9 +352,19 @@ export async function updateBook(
   const invalid = validateBookFields(fields)
   if (invalid) return { error: invalid }
 
+  // A book that stays on the Want to Read list keeps its suggester.
+  const { data: existing } = await supabase
+    .from('books')
+    .select('status, picked_by')
+    .eq('id', bookId)
+    .maybeSingle()
+  const keepSuggester =
+    existing?.status === 'queued' && fields.status === 'queued' && Boolean(existing.picked_by)
+
   const { error } = await withYearFallback(
     {
       ...fields,
+      ...(keepSuggester ? { picked_by: existing!.picked_by } : {}),
       date_finished:
         fields.status === 'finished' ? (fields.date_finished ?? todayStr()) : fields.date_finished,
     },
