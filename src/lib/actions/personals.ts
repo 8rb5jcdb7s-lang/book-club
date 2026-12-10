@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { bookDetails, matchImportedBook, type BookMatch } from '@/lib/bookApi'
 import { lookUpCover } from '@/lib/covers'
 import { todayStr } from '@/lib/dates'
+import { sameAuthor } from '@/lib/names'
+import { tidyAuthor, tidyTitle } from '@/lib/tidy'
 import type { ImportedBook } from '@/lib/goodreadsCsv'
 import { isClubRead, type ClubRead, type PersonalBookFields } from '@/lib/personals'
 import { createClient } from '@/lib/supabase/server'
@@ -58,7 +60,7 @@ export async function addPersonalBook(
 ): Promise<Result> {
   const { supabase, user } = await signedIn()
   if (!user) return { error: 'Sign in first.' }
-  const title = (input.match?.title ?? input.title ?? '').trim()
+  const title = tidyTitle(input.match?.title ?? input.title ?? '')
   if (!title) return { error: 'Give the book a title.' }
 
   // Failing to fetch the extras shouldn't stop the book being added.
@@ -244,10 +246,25 @@ export async function rematchPersonalBook(id: string, match: BookMatch): Promise
   if (!user) return { error: 'Sign in first.' }
   if (!match?.key || !match.title) return { error: 'Pick a book from the list.' }
 
-  const details = await bookDetails(match).catch(() => null)
+  // The same author means the same book under another of its titles (a UK
+  // title, the original): the member's own wording stays, and the search
+  // only supplies the identity and details. A different author means the
+  // entry really was the wrong book.
+  const { data: current } = await supabase
+    .from('personal_books')
+    .select('title, author')
+    .eq('id', id)
+    .eq('user_id', user.id)
+    .maybeSingle()
+  const sameWork =
+    current?.author && sameAuthor(current.author, match.authorNames ?? [match.author])
+  const title = tidyTitle(sameWork && current?.title ? current.title : match.title)
+  const author = tidyAuthor(sameWork ? current?.author : match.author)
+
+  const details = await bookDetails({ ...match, title, author }).catch(() => null)
   const row = {
-    title: match.title.slice(0, 300),
-    author: details?.author ?? match.author ?? null,
+    title: title.slice(0, 300),
+    author,
     open_library_id: match.key,
     updated_at: new Date().toISOString(),
     // Only replace what the search actually knows.

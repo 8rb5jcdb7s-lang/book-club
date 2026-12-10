@@ -1,5 +1,6 @@
 'use server'
 
+import { tidyAuthor, tidyTitle } from '@/lib/tidy'
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { redirect } from 'next/navigation'
@@ -53,8 +54,8 @@ async function withYearFallback<
 function readBookFields(formData: FormData) {
   const status = str(formData, 'status') as BookStatus | null
   return {
-    title: str(formData, 'title'),
-    author: str(formData, 'author'),
+    title: tidyTitle(str(formData, 'title') ?? '') || str(formData, 'title'),
+    author: tidyAuthor(str(formData, 'author')),
     cover_url: str(formData, 'cover_url'),
     genre: str(formData, 'genre'),
     page_count: int(formData, 'page_count'),
@@ -196,7 +197,7 @@ export async function addBookToList(input: {
 }): Promise<ActionResult> {
   const supabase = await createClient()
 
-  const title = (input.match?.title ?? input.title ?? '').trim()
+  const title = tidyTitle(input.match?.title ?? input.title ?? '')
   if (!title) return { error: 'Title is required.' }
 
   const {

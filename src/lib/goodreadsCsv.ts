@@ -1,5 +1,5 @@
 // Reads the file Goodreads gives you under My Books > Import and export.
-// Kept free of imports so it can be checked on its own.
+import { tidyAuthor, tidyTitle } from './tidy.ts'
 
 export type ImportedBook = {
   goodreads_book_id: string
@@ -137,8 +137,8 @@ export function readGoodreadsExport(text: string): {
     const review = plainText(cell(row, 'my review'))
     books.push({
       goodreads_book_id: id,
-      title: commonTitle(title),
-      author: cell(row, 'author').replace(/\s+/g, ' ') || null,
+      title: tidyTitle(commonTitle(title)),
+      author: tidyAuthor(cell(row, 'author')),
       isbn: isbn || null,
       page_count: wholeNumber(cell(row, 'number of pages'), 20000),
       publish_year:

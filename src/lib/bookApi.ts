@@ -2,6 +2,7 @@ import { bestCover } from './covers'
 import { chooseGenre } from './genres'
 import { chooseSynopsis, cleanSynopsis, matchesBook, pickBlurb } from './synopsis'
 import { displayAuthor, foldText, nameTokens, sameAuthor } from './names.ts'
+import { tidyAuthor, tidyTitle } from './tidy.ts'
 import { medianPages, type EditionPages } from './pageCount'
 
 export type BookLookupResult = {
@@ -140,7 +141,7 @@ type SearchDoc = OpenLibraryDoc & {
   edition_count?: number
   /** How many Open Library readers have shelved it: a popularity signal. */
   readinglog_count?: number
-  editions?: { docs?: { title?: string }[] }
+  editions?: { docs?: { title?: string; cover_i?: number }[] }
 }
 
 // Study guides and summaries of famous books crowd out the books themselves.
@@ -183,6 +184,10 @@ function titleKey(text: string): string {
     .replace(/^(the|a|an) /, '')
 }
 
+// The edition that best fits the search: its English title and its own cover,
+// which for a translated book is the English jacket and not the original's.
+const EDITION_FIELDS = 'editions,editions.title,editions.cover_i'
+
 const LEAN_FIELDS =
   'key,title,author_name,author_alternative_name,first_publish_year,number_of_pages_median,cover_i,readinglog_count'
 
@@ -195,6 +200,8 @@ function rankMatches(query: string, docs: SearchDoc[]): BookMatch[] {
     // first published in another language. (An edition can also be a study
     // guide of the book; then use the work's own title.)
     const editionTitle = doc.editions?.docs?.[0]?.title
+    // The matching edition's jacket, before the work's (often the original-language one).
+    const coverId = doc.editions?.docs?.[0]?.cover_i ?? doc.cover_i ?? null
     const title =
       editionTitle && !NOT_THE_BOOK.test(editionTitle) && !NOT_ONE_BOOK.test(editionTitle)
         ? editionTitle
@@ -203,7 +210,7 @@ function rankMatches(query: string, docs: SearchDoc[]): BookMatch[] {
     // Authors filed under another script (村上春樹) are shown, and matched,
     // by the romanised name the catalogue also keeps.
     const authorNames = [...(doc.author_name ?? []), ...(doc.author_alternative_name ?? [])]
-    const author = displayAuthor(doc.author_name ?? [], doc.author_alternative_name)
+    const author = tidyAuthor(displayAuthor(doc.author_name ?? [], doc.author_alternative_name))
     if (author && /sparknotes|cliffsnotes|summary/i.test(author)) return
 
     const titleWords = words(title)
@@ -242,12 +249,13 @@ function rankMatches(query: string, docs: SearchDoc[]): BookMatch[] {
       score,
       match: {
         key: doc.key,
-        title,
+        // Catalogue titles arrive in every style; ours is one.
+        title: tidyTitle(title),
         author,
         year: doc.first_publish_year ?? null,
         pageCount: doc.number_of_pages_median ?? null,
-        thumbUrl: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg` : null,
-        coverId: doc.cover_i ?? null,
+        thumbUrl: coverId ? `https://covers.openlibrary.org/b/id/${coverId}-M.jpg` : null,
+        coverId,
         authorNames,
       },
     })
@@ -319,7 +327,7 @@ export async function searchBooks(
 
   let generalDone = false
   const popularSearch = fetchDocs(
-    `title=${encoded}&sort=readinglog&limit=12&lang=en&fields=${LEAN_FIELDS},editions,editions.title`
+    `title=${encoded}&sort=readinglog&limit=12&lang=en&fields=${LEAN_FIELDS},${EDITION_FIELDS}`
   ).then(
     (docs) => {
       if (!generalDone && !signal?.aborted && docs.length > 0) onEarly?.(rankMatches(query, docs))
@@ -331,7 +339,7 @@ export async function searchBooks(
     }
   )
   const generalSearch = fetchDocs(
-    `q=${encoded}&limit=15&lang=en&fields=${LEAN_FIELDS},editions,editions.title`
+    `q=${encoded}&limit=15&lang=en&fields=${LEAN_FIELDS},${EDITION_FIELDS}`
   ).then(
     (docs) => {
       generalDone = true
@@ -358,12 +366,12 @@ export async function searchBooks(
     [
       tokens.length >= 2
         ? fetchDocs(
-            `author=${encoded}&sort=readinglog&limit=8&lang=en&fields=${LEAN_FIELDS},editions,editions.title`
+            `author=${encoded}&sort=readinglog&limit=8&lang=en&fields=${LEAN_FIELDS},${EDITION_FIELDS}`
           )
         : Promise.resolve([]),
       ...joins.map((joined) =>
         fetchDocs(
-          `q=${encodeURIComponent(joined)}&limit=6&lang=en&fields=${LEAN_FIELDS},editions,editions.title`
+          `q=${encodeURIComponent(joined)}&limit=6&lang=en&fields=${LEAN_FIELDS},${EDITION_FIELDS}`
         )
       ),
     ].map((search) => search.catch(() => [] as SearchDoc[]))
@@ -406,7 +414,7 @@ export async function matchImportedBook(
   const surname = nameTokens(author ?? '').pop() ?? ''
   const fetchDocs = async (params: string): Promise<SearchDoc[]> => {
     const res = await fetch(
-      `https://openlibrary.org/search.json?${params}&limit=8&lang=en&fields=${LEAN_FIELDS},editions,editions.title`,
+      `https://openlibrary.org/search.json?${params}&limit=8&lang=en&fields=${LEAN_FIELDS},${EDITION_FIELDS}`,
       { signal: AbortSignal.timeout(12000) }
     )
     if (!res.ok) return []

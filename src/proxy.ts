@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getSessionUser } from '@/lib/supabase/user'
 
 // /api/keep-alive is called by Vercel Cron (no session) to stop Supabase pausing.
-const PUBLIC_PATHS = ['/login', '/auth/callback', '/api/keep-alive']
+// /whats-new is the release notes, readable from a link without signing in.
+const PUBLIC_PATHS = ['/login', '/auth/callback', '/api/keep-alive', '/whats-new']
 
 export async function proxy(request: NextRequest) {
   const isPublicPath = PUBLIC_PATHS.some((path) =>

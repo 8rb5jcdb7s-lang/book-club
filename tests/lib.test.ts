@@ -267,3 +267,47 @@ test('author names match across script, accents, order, initials and suffixes', 
   assert.equal(displayAuthor(['Jo Nesbø'], ['Jo Nesbo']), 'Jo Nesbø')
   assert.equal(displayAuthor(['刘慈欣'], ['Cixin Liu', 'Cixin Liu; Liu Cixin', 'Liu Cixin']), 'Cixin Liu')
 })
+
+test('titles and authors are tidied to one house style', async () => {
+  const { tidyTitle, tidyAuthor } = await import('../src/lib/tidy.ts')
+  const titles: [string, string][] = [
+    ['the sirens of titan', 'The Sirens of Titan'],
+    ['THE SIRENS OF TITAN', 'The Sirens of Titan'],
+    ['The Song Of Achilles', 'The Song of Achilles'],
+    ['A wild sheep chase', 'A Wild Sheep Chase'],
+    ['The  high window', 'The High Window'],
+    ['The Wind-up Bird Chronicle', 'The Wind-Up Bird Chronicle'],
+    ['Empire of AI', 'Empire of AI'],
+    ['Killers of the Flower Moon', 'Killers of the Flower Moon'],
+    ["'Salem's lot", '’Salem’s Lot'],
+    ["All the Shah's Men", 'All the Shah’s Men'],
+    ['My Struggle: Book Two', 'My Struggle: Book Two'],
+    ['Intermezzo', 'Intermezzo'],
+    ['in cold blood', 'In Cold Blood'],
+    ['Girl, interrupted', 'Girl, Interrupted'],
+    ['What I Talk About When I Talk About Running', 'What I Talk About When I Talk About Running'],
+    ['1984', '1984'],
+    ['The Spy Who Came In from the Cold', 'The Spy Who Came In from the Cold'],
+    ['The fish that ate the whale', 'The Fish That Ate the Whale'],
+    ['A man called ove', 'A Man Called Ove'],
+  ]
+  for (const [raw, want] of titles) assert.equal(tidyTitle(raw), want)
+  const authors: [string, string][] = [
+    ['Stephen  King', 'Stephen King'],
+    ['mikhail bulgakov', 'Mikhail Bulgakov'],
+    ['J. R. R. Tolkien', 'J.R.R. Tolkien'],
+    ['J.R.R. Tolkien', 'J.R.R. Tolkien'],
+    ['James S. A. Corey', 'James S.A. Corey'],
+    ['George R. R. Martin', 'George R.R. Martin'],
+    ['Kurt Vonnegut, Jr.', 'Kurt Vonnegut Jr.'],
+    ['Kurt Vonnegut Jr', 'Kurt Vonnegut Jr.'],
+    ['John le Carré', 'John le Carré'],
+    ['Matthew McConaughey', 'Matthew McConaughey'],
+    ['HARUKI MURAKAMI', 'Haruki Murakami'],
+    ['Benjamín Labatut ', 'Benjamín Labatut'],
+    ['Philip K. Dick', 'Philip K. Dick'],
+    ['Ursula K. Le Guin', 'Ursula K. Le Guin'],
+    ['Malcolm X', 'Malcolm X'],
+  ]
+  for (const [raw, want] of authors) assert.equal(tidyAuthor(raw), want)
+})
