@@ -1,6 +1,7 @@
 import { bestCover } from './covers'
 import { chooseGenre } from './genres'
 import { chooseSynopsis, cleanSynopsis, matchesBook, pickBlurb } from './synopsis'
+import { medianPages, type EditionPages } from './pageCount'
 
 export type BookLookupResult = {
   title: string | null
@@ -25,7 +26,7 @@ type OpenLibraryDoc = {
   key?: string
 }
 
-type OpenLibraryEdition = {
+type OpenLibraryEdition = EditionPages & {
   identifiers?: { goodreads?: string[]; amazon?: string[] }
 }
 
@@ -353,7 +354,9 @@ export async function bookDetails(match: BookMatch): Promise<BookLookupResult> {
   return {
     title: match.title,
     author: match.author,
-    pageCount: match.pageCount,
+    // Open Library's own figure, or failing that one worked out from the
+    // editions it lists (some only give the length as text).
+    pageCount: match.pageCount ?? medianPages(editions),
     genre: chooseGenre({
       appleGenres: apple.genres,
       subjects,

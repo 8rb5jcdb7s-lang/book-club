@@ -61,3 +61,10 @@ test('a book the club has not read lights up its own tab', async () => {
   assert.equal(tabFor('/', tabs), '/')
   assert.equal(tabFor('/profile', tabs), null)
 })
+
+test('page count falls back to the editions, reading text like "320 p."', async () => {
+  const { medianPages } = await import('../src/lib/pageCount.ts')
+  assert.equal(medianPages([{ pagination: '320' }, {}, { pagination: 'xii, 320 p.' }]), 320)
+  assert.equal(medianPages([{ number_of_pages: 300 }, { number_of_pages: 320 }, { pagination: '900' }]), 320)
+  assert.equal(medianPages([{}, { pagination: 'unpaged' }]), null)
+})

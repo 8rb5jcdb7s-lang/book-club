@@ -70,7 +70,6 @@ export default async function WantToReadPage() {
 
       <WantToReadAddForm />
 
-
       {books.length === 0 ? (
         <p className="empty-state">
           The list is empty. Add the first book you&apos;d like the club to read.
@@ -124,18 +123,35 @@ export default async function WantToReadPage() {
                       {book.page_count.toLocaleString()} pages
                     </p>
                   )}
-                  {book.picker && (
-                    <p className="mt-1.5 flex items-center gap-1.5 text-xs text-stone-500">
-                      <Avatar
-                        name={book.picker.display_name}
-                        url={book.picker.avatar_url}
-                        profileId={book.picked_by}
-                        size={5}
-                        showTooltip={false}
-                      />
-                      Suggested by {book.picker.display_name}
-                    </p>
-                  )}
+                  <div className="mt-1.5 flex min-h-5 items-center gap-1.5 text-xs text-stone-500">
+                    {book.picker && (
+                      <>
+                        <Avatar
+                          name={book.picker.display_name}
+                          url={book.picker.avatar_url}
+                          profileId={book.picked_by}
+                          size={5}
+                          showTooltip={false}
+                        />
+                        <span className="min-w-0 truncate">
+                          Suggested by{' '}
+                          {book.picked_by === user?.id ? 'you' : book.picker.display_name}
+                        </span>
+                      </>
+                    )}
+                    {/* Only whoever suggested a book can take it off the list. Kept on
+                        this line so the buttons below sit level on every card. */}
+                    {(!book.picked_by || book.picked_by === user?.id) && (
+                      <ConfirmActionButton
+                        action={deleteBook.bind(null, book.id, undefined)}
+                        confirmMessage={`Remove "${book.title}" from the list?`}
+                        pendingLabel="Removing…"
+                        className="ml-auto shrink-0 font-bold underline decoration-stone-300 underline-offset-2 hover:text-red-700"
+                      >
+                        Remove
+                      </ConfirmActionButton>
+                    )}
+                  </div>
                   <div className="mt-auto flex flex-wrap items-center gap-1 pt-3">
                     {votingOn && (
                       <VoteButton
@@ -151,17 +167,6 @@ export default async function WantToReadPage() {
                       members={members}
                       suggestedPickerId={suggestedPickerId}
                     />
-                    {/* Only whoever suggested a book can take it off the list. */}
-                    {(!book.picked_by || book.picked_by === user?.id) && (
-                      <ConfirmActionButton
-                        action={deleteBook.bind(null, book.id, undefined)}
-                        confirmMessage={`Remove "${book.title}" from the list?`}
-                        pendingLabel="Removing…"
-                        className="btn btn-ghost btn-sm hover:text-red-700"
-                      >
-                        Remove
-                      </ConfirmActionButton>
-                    )}
                   </div>
                 </div>
               </>
