@@ -16,7 +16,7 @@ export default async function DashboardPage() {
     { data: pickedBooks },
     { data: profiles },
     { data: queued },
-    { data: allRatings },
+    { data: allRatings, error: ratingsError },
     {
       data: { user },
     },
@@ -73,7 +73,8 @@ export default async function DashboardPage() {
 
   // Nudge: has this member rated the book the club finished most recently?
   let unratedBook: { id: string; title: string } | null = null
-  if (user && lastFinished) {
+  // Only when the ratings actually loaded: a failed lookup must not look like "not rated".
+  if (user && lastFinished && !ratingsError && allRatings) {
     const myRating = (allRatings ?? []).find(
       (r) => r.book_id === lastFinished.id && r.user_id === user.id
     )
