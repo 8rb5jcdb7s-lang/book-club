@@ -465,7 +465,9 @@ export default async function StatsPage({
             </div>
 
             {/* The shelf: every book, in the order we read them */}
-            <div className="no-scrollbar mt-7 flex items-end gap-3 overflow-x-auto px-5 pb-6 sm:px-8 sm:pb-8">
+            {/* A sideways scroller clips whatever pokes out above it, so the room a
+                hovered cover lifts into is padding inside the scroller. */}
+            <div className="no-scrollbar mt-5 flex items-end gap-3 overflow-x-auto px-5 pt-2 pb-6 sm:px-8 sm:pb-8">
               {shelf.map((book, i) => (
                 <Link
                   key={book.id}
