@@ -9,11 +9,14 @@ export default function VoteButton({
   bookId,
   voted,
   voterNames,
+  size = 'sm',
 }: {
   bookId: string
   voted: boolean
   /** Everyone who has voted for the book, the viewer included. */
   voterNames: string[]
+  /** 'md' matches the full-size buttons on a book's own page. */
+  size?: 'sm' | 'md'
 }) {
   const [, startTransition] = useTransition()
   const [failed, setFailed] = useState(false)
@@ -44,7 +47,7 @@ export default function VoteButton({
       aria-pressed={optimisticVoted}
       aria-label={optimisticVoted ? 'Remove your vote' : 'Vote for this book'}
       title={failed ? "Couldn't save your vote. Try again." : who}
-      className={`btn btn-sm gap-1.5 tabular-nums disabled:opacity-100 ${
+      className={`btn ${size === 'sm' ? 'btn-sm' : ''} gap-1.5 tabular-nums disabled:opacity-100 ${
         optimisticVoted ? 'bg-sun hover:bg-amber-400' : 'btn-secondary'
       }`}
     >

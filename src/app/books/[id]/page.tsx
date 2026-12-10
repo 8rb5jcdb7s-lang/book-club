@@ -24,6 +24,7 @@ import QuoteList from '@/components/QuoteList'
 import RatingInput from '@/components/RatingInput'
 import ScoreBadge from '@/components/ScoreBadge'
 import StartReadingButton from '@/components/StartReadingButton'
+import VoteButton from '@/components/VoteButton'
 
 export const metadata: Metadata = { title: 'Book' }
 
@@ -88,11 +89,18 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
 
   // Only needed to suggest a picker when starting a book from the list.
   let suggestedPickerId: string | null = null
+  // Thumbs-up votes, for a book still on the Want to Read list. Null until
+  // the votes table exists, in which case the button is left out.
+  let voterIds: string[] | null = null
   if (book.status === 'queued') {
-    const { data: pickedBooks } = await supabase
-      .from('books')
-      .select('id, title, status, picked_by, date_started, date_finished, created_at')
-      .in('status', ['reading', 'finished'])
+    const [{ data: pickedBooks }, { data: votes, error: votesError }] = await Promise.all([
+      supabase
+        .from('books')
+        .select('id, title, status, picked_by, date_started, date_finished, created_at')
+        .in('status', ['reading', 'finished']),
+      supabase.from('book_votes').select('user_id').eq('book_id', book.id),
+    ])
+    if (!votesError) voterIds = (votes ?? []).map((v) => v.user_id as string)
     suggestedPickerId = pickQueue(pickedBooks ?? [], members ?? [])[0]?.profile.id ?? null
   }
 
@@ -200,6 +208,16 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
   )
   const actions = (
     <div className="flex flex-wrap items-center gap-2 pt-1">
+      {voterIds && (
+        <VoteButton
+          bookId={book.id}
+          voted={Boolean(user && voterIds.includes(user.id))}
+          voterNames={voterIds.map(
+            (id) => (members ?? []).find((m) => m.id === id)?.display_name ?? 'Someone'
+          )}
+          size="md"
+        />
+      )}
       {book.status === 'queued' && (
         <StartReadingButton
           bookId={book.id}
