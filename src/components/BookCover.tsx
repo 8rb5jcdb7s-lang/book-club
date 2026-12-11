@@ -1,12 +1,16 @@
 'use client'
 
-import { useState, ViewTransition } from 'react'
+import { useEffect, useRef, useState, ViewTransition } from 'react'
 import { sharperCoverUrl, sizedCoverUrl, type CoverSize } from '@/lib/covers'
 
 // Every cover is shown in the same 2:3 shape. Images close to that shape fill it; anything squarer or taller is
 // shown whole over a blurred copy of itself, so nothing gets cropped.
 const FRAME_RATIO = 2 / 3
 const RATIO_TOLERANCE = 0.09
+
+// How long a cover in view may take before its download is restarted.
+const STALL_MS = 7000
+const STALL_RETRIES = 2
 
 // Cloth-bound colours for books with no cover image, chosen by title so a
 // book always gets the same one.
@@ -88,6 +92,35 @@ export default function BookCover({
   const src = [sized, original].find((url) => url !== null && !failed.includes(url)) ?? null
   const fail = (url: string) => setFailed((urls) => (urls.includes(url) ? urls : [...urls, url]))
 
+  // A download that stalls part-way leaves half a picture on screen for good:
+  // the browser neither finishes it nor reports an error. So once a cover is
+  // in view, it gets a few seconds to arrive; then it's asked for afresh, and
+  // after two tries the next source takes over.
+  const imgRef = useRef<HTMLImageElement>(null)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    const img = imgRef.current
+    if (!img || !src) return
+    let timer: number | undefined
+    const observer = new IntersectionObserver((entries) => {
+      // Covers further down the page haven't begun loading yet.
+      if (!entries.some((entry) => entry.isIntersecting)) return
+      observer.disconnect()
+      timer = window.setTimeout(() => {
+        if (img.complete) return
+        if (attempt < STALL_RETRIES) setAttempt(attempt + 1)
+        else setFailed((urls) => (urls.includes(src) ? urls : [...urls, src]))
+      }, STALL_MS)
+    })
+    observer.observe(img)
+    return () => {
+      observer.disconnect()
+      window.clearTimeout(timer)
+    }
+  }, [src, attempt])
+  // A fresh address makes the browser start the download over.
+  const liveSrc = src && attempt > 0 ? `${src}${src.includes('?') ? '&' : '?'}try=${attempt}` : src
+
   const cover = (
     <div className={`relative [container-type:inline-size] ${className}`}>
       <span className="absolute inset-0 block rounded-[9%/6%] border-2 border-ink bg-white p-[2.2cqw] shadow-[2.4cqw_3.2cqw_0_0_var(--color-ink)]">
@@ -105,8 +138,9 @@ export default function BookCover({
               )}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                key={src}
-                src={src}
+                ref={imgRef}
+                key={liveSrc}
+                src={liveSrc ?? undefined}
                 alt={`Cover of ${title}`}
                 loading="lazy"
                 decoding="async"
