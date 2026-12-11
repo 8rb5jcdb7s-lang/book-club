@@ -2,6 +2,7 @@
 // Run with: npm test
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { isAdmin } from '../src/lib/admin.ts'
 import { reminderDue } from '../src/lib/reminders.ts'
 import { sizedCoverUrl } from '../src/lib/covers.ts'
 import { DEFAULT_MUTED, isPushKind, mutedKinds } from '../src/lib/pushKinds.ts'
@@ -537,4 +538,10 @@ test('foreign editions and odd-shaped pictures are not the automatic cover', asy
     'Terry Pratchett'
   )
   assert.match(ranked[0].url, /9780060853983/)
+})
+
+test('only the admin gets the members panel', () => {
+  assert.equal(isAdmin('59856208-6994-4f6b-859d-7d9162f44248'), true)
+  assert.equal(isAdmin('36354c70-874e-48ab-a70f-6981ac25b6d9'), false)
+  assert.equal(isAdmin(null), false)
 })

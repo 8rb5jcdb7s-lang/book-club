@@ -11,6 +11,8 @@ import PushSettings from '@/components/PushSettings'
 import { pushPublicKey } from '@/lib/push'
 import { mutedKinds } from '@/lib/pushKinds'
 import ScoreBadge from '@/components/ScoreBadge'
+import MembersAdmin, { type AdminMember } from '@/components/MembersAdmin'
+import { isAdmin } from '@/lib/admin'
 import {
   BioForm,
   DisplayNameForm,
@@ -69,6 +71,38 @@ export default async function ProfilePage({
       .order('sent_at', { ascending: false })
       .limit(5)
     recentEmails = (data as unknown as EmailLogRow[] | null) ?? []
+  }
+
+  // The admin's list of everyone who can sign in.
+  let members: AdminMember[] | null = null
+  if (tab === 'settings' && admin && isAdmin(user.id)) {
+    const [{ data: accounts }, { data: profiles }] = await Promise.all([
+      admin.auth.admin.listUsers({ perPage: 200 }),
+      admin.from('profiles').select('*'),
+    ])
+    const byId = new Map(
+      (
+        (profiles as { id: string; display_name: string; in_pick_rotation?: boolean }[] | null) ??
+        []
+      ).map((p) => [p.id, p])
+    )
+    members = (accounts?.users ?? [])
+      .map((account) => {
+        const theirs = byId.get(account.id)
+        return {
+          id: account.id,
+          name: theirs?.display_name ?? account.email?.split('@')[0] ?? 'Member',
+          email: account.email ?? '',
+          inRotation: theirs?.in_pick_rotation !== false,
+          pending: account.user_metadata?.needs_welcome === true,
+        }
+      })
+      .sort(
+        (a, b) =>
+          Number(a.pending) - Number(b.pending) ||
+          Number(b.inRotation) - Number(a.inRotation) ||
+          a.name.localeCompare(b.name)
+      )
   }
 
   // Every book this member has rated, best first; unfinished ones at the end.
@@ -203,6 +237,15 @@ export default async function ProfilePage({
 
       {tab === 'settings' && (
         <>
+          {members && (
+            <section className="card space-y-3 p-5 sm:p-6">
+              <h2 className="section-title">
+                Members <span className="title-count">{members.length}</span>
+              </h2>
+              <MembersAdmin members={members} />
+            </section>
+          )}
+
           <section className="card space-y-3 p-5 sm:p-6">
             <h2 className="section-title">Notifications</h2>
             <PushSettings

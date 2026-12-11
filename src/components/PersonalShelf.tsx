@@ -96,6 +96,54 @@ export default function PersonalShelf({
     if (!draft && dialog.current?.open) dialog.current.close()
   }, [draft])
 
+  // Coming back from a book lands on that book. The shelf does this itself,
+  // once it's really on the page: the browser's own jump to "#personal-…"
+  // fires too early whenever the profile is still loading (as it is after an
+  // edit), and the Back button carries no such address at all.
+  useEffect(() => {
+    const fromAddress = window.location.hash.match(/^#personal-(.+)$/)?.[1]
+    let remembered: string | null = null
+    try {
+      remembered = window.sessionStorage.getItem(`${shelfKey}:last`)
+    } catch {
+      // Private browsing: only the address is there to go on.
+    }
+    // The book last opened from here wins: the address may be left over from an earlier return.
+    const target = remembered ?? fromAddress
+    if (!target || !books.some((b) => b.id === target)) return
+    // It may sit beyond the first few; open the whole shelf if so.
+    if (!document.getElementById(`personal-${target}`)) setShown('yes')
+
+    // Tried a few times, as the page above settles into place; dropped the
+    // moment the reader starts scrolling for themself.
+    let live = true
+    const stop = () => {
+      live = false
+    }
+    const land = () => {
+      if (!live) return
+      document.getElementById(`personal-${target}`)?.scrollIntoView({ block: 'center' })
+    }
+    const timers = [0, 150, 500, 1200].map((ms) => window.setTimeout(land, ms))
+    // Used up once it has been landed on, so a later visit starts at the top.
+    timers.push(
+      window.setTimeout(() => {
+        try {
+          window.sessionStorage.removeItem(`${shelfKey}:last`)
+        } catch {}
+      }, 1300)
+    )
+    const inputs = ['wheel', 'touchstart', 'keydown', 'mousedown'] as const
+    inputs.forEach((name) => window.addEventListener(name, stop, { passive: true, once: true }))
+    return () => {
+      stop()
+      timers.forEach((timer) => window.clearTimeout(timer))
+      inputs.forEach((name) => window.removeEventListener(name, stop))
+    }
+    // Once, when the shelf arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const sorted = sortPersonals(books, sort)
   const narrowed = onlyUnmatched && unmatched > 0
   const shown = narrowed
@@ -430,7 +478,16 @@ export default function PersonalShelf({
               id={`personal-${book.id}`}
               className="group/item flex min-w-0 scroll-mt-28 flex-col"
             >
-              <Link href={`/personals/${book.id}`} className="group/shelf relative block">
+              <Link
+                href={`/personals/${book.id}`}
+                className="group/shelf relative block"
+                // Remembered so the way back lands here, whichever way back is taken.
+                onClick={() => {
+                  try {
+                    window.sessionStorage.setItem(`${shelfKey}:last`, book.id)
+                  } catch {}
+                }}
+              >
                 <BookCover
                   coverUrl={book.cover_url}
                   title={book.title}
