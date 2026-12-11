@@ -1,4 +1,4 @@
-import { daysBetween, todayStr } from './dates'
+import { daysBetween, todayStr } from './dates.ts'
 import type { Book, Profile } from './types'
 
 export type PickBook = Pick<
@@ -26,7 +26,7 @@ export function pickDate(book: PickBook): string {
  * and members who have never picked come before everyone.
  *
  * Only books the club is reading or has finished count as picks (not the
- * want-to-read list).
+ * want-to-read list). Members who are trying the club out are left out.
  */
 export function pickQueue(
   books: PickBook[],
@@ -36,6 +36,7 @@ export function pickQueue(
   const picks = books.filter((b) => b.picked_by && b.status !== 'queued')
 
   return profiles
+    .filter((profile) => profile.in_pick_rotation !== false)
     .map((profile) => {
       const mine = picks
         .filter((b) => b.picked_by === profile.id)

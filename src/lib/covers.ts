@@ -16,7 +16,15 @@ export type CoverOption = {
   label: string
 }
 
-type AppleResult = { trackName?: string; artistName?: string; artworkUrl100?: string }
+export type AppleResult = {
+  trackName?: string
+  artistName?: string
+  artworkUrl100?: string
+  genres?: string[]
+  description?: string
+  price?: number
+  userRatingCount?: number
+}
 type OpenLibraryDoc = { key?: string; title?: string; author_name?: string[]; cover_i?: number }
 
 const COVER_SIZE = '600x600bb'
@@ -28,6 +36,7 @@ function normalize(text: string): string {
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/[:(\[—–-].*$/, '') // drop subtitles and series notes
+    .replace(/&/g, ' and ')
     .replace(/[^a-z0-9 ]/g, ' ')
     .replace(/^(the|a|an) /, '')
     .replace(/\s+/g, ' ')
@@ -42,19 +51,62 @@ function appleArtwork(url: string, size: string): string {
   return url.replace(/\/\d+x\d+[a-z]*\.(jpg|png)$/i, `/${size}.$1`)
 }
 
-async function searchApple(title: string, author: string | null): Promise<CoverOption[]> {
-  const term = encodeURIComponent(`${title} ${author ?? ''}`.trim())
-  const res = await fetch(
-    `https://itunes.apple.com/search?term=${term}&entity=ebook&limit=15&country=us`
-  )
-  if (!res.ok) return []
-  const data: { results?: AppleResult[] } = await res.json()
+// One search per book serves both its cover and its details, and is
+// remembered for a while: Apple turns callers away after a couple of dozen
+// searches a minute, which a Goodreads import gets through quickly.
+const appleSearches = new Map<string, Promise<AppleResult[]>>()
 
+/** Apple Books' ebooks for a title and author, as Apple returns them. */
+export function appleSearch(title: string, author: string | null): Promise<AppleResult[]> {
+  const term = `${title} ${author ?? ''}`.trim()
+  const known = appleSearches.get(term)
+  if (known) return known
+
+  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=ebook&limit=25&country=us&lang=en_us`
+  const search = (async () => {
+    let res = await fetch(url)
+    if (res.status === 403 || res.status === 429) {
+      // Turned away for asking too often: one more try after a pause.
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      res = await fetch(url)
+    }
+    if (!res.ok) throw new Error('Apple Books is not answering')
+    const data: { results?: AppleResult[] } = await res.json()
+    return data.results ?? []
+  })()
+  // A failed search is forgotten, so the next ask tries again.
+  search.catch(() => appleSearches.delete(term))
+  if (appleSearches.size >= 300) appleSearches.clear()
+  appleSearches.set(term, search)
+  return search
+}
+
+// A publisher's edition of an out-of-copyright book costs a few dollars; the
+// reprints with a made-up or plain-text cover are free or nearly so.
+const PUBLISHER_PRICE = 3.99
+const ENOUGH_RATINGS = 5
+
+type RankedCover = CoverOption & {
+  /** False when it may well be a reprint with a generic cover. */
+  sure: boolean
+}
+
+/**
+ * Apple's editions of a book, the one most likely to carry the jacket people
+ * know first: the right title and author, then the edition most readers have
+ * rated. For a classic that anyone may reprint, only a publisher's edition
+ * that people have actually rated counts as a sure thing.
+ */
+export function rankAppleCovers(
+  results: AppleResult[],
+  title: string,
+  author: string | null
+): RankedCover[] {
   const wantedTitle = normalize(title)
   const hasAuthor = nameTokens(author ?? '').length > 0
 
-  const scored: { option: CoverOption; score: number }[] = []
-  for (const result of data.results ?? []) {
+  const fits: { result: AppleResult; titleExact: boolean }[] = []
+  for (const result of results) {
     if (!result.artworkUrl100 || !result.trackName) continue
     if (NOT_THE_BOOK.test(result.trackName)) continue
 
@@ -64,24 +116,45 @@ async function searchApple(title: string, author: string | null): Promise<CoverO
     if (!titleExact && !titleClose) continue
 
     // Any of the listed authors will do ("Neil Gaiman & Terry Pratchett").
-    const authorMatches = hasAuthor
-      ? sameAuthor(author, (result.artistName ?? '').split(/\s*(?:&|,| and )\s*/))
-      : true
     // With an author to go on, a different author means a different book.
-    if (hasAuthor && !authorMatches) continue
-
-    scored.push({
-      score: (titleExact ? 2 : 1) + (authorMatches && hasAuthor ? 1 : 0),
-      option: {
-        url: appleArtwork(result.artworkUrl100, COVER_SIZE),
-        thumb: appleArtwork(result.artworkUrl100, THUMB_SIZE),
-        source: 'Apple Books',
-        label: `${result.trackName}${result.artistName ? ` — ${result.artistName}` : ''}`,
-      },
-    })
+    if (hasAuthor && !sameAuthor(author, (result.artistName ?? '').split(/\s*(?:&|,| and )\s*/)))
+      continue
+    fits.push({ result, titleExact })
   }
 
-  return scored.sort((a, b) => b.score - a.score).map((s) => s.option)
+  // Free editions on offer mean the book is out of copyright.
+  const reprinted = fits.some((f) => f.result.price === 0)
+  const ranked = fits.map(({ result, titleExact }, order) => {
+    const ratings = result.userRatingCount ?? 0
+    const price = result.price ?? 0
+    const sure = reprinted
+      ? price >= PUBLISHER_PRICE && ratings >= ENOUGH_RATINGS
+      : price > 0 || ratings >= ENOUGH_RATINGS
+    return {
+      order,
+      titleExact,
+      ratings,
+      option: {
+        url: appleArtwork(result.artworkUrl100!, COVER_SIZE),
+        thumb: appleArtwork(result.artworkUrl100!, THUMB_SIZE),
+        source: 'Apple Books' as const,
+        label: `${result.trackName}${result.artistName ? ` — ${result.artistName}` : ''}`,
+        sure,
+      },
+    }
+  })
+  ranked.sort(
+    (a, b) =>
+      Number(b.option.sure) - Number(a.option.sure) ||
+      Number(b.titleExact) - Number(a.titleExact) ||
+      b.ratings - a.ratings ||
+      a.order - b.order
+  )
+  return ranked.map((r) => r.option)
+}
+
+async function searchApple(title: string, author: string | null): Promise<RankedCover[]> {
+  return rankAppleCovers(await appleSearch(title, author), title, author)
 }
 
 function openLibraryCover(id: number): CoverOption {
@@ -159,7 +232,7 @@ export async function lookUpCover(title: string, author: string | null): Promise
     5000,
     searchApple(main, author).catch(() => [])
   )
-  if (apple?.[0]) return apple[0].url
+  if (apple?.[0]?.sure) return apple[0].url
 
   const params = new URLSearchParams({
     title: main,
@@ -176,13 +249,22 @@ export async function lookUpCover(title: string, author: string | null): Promise
       .catch(() => [] as OpenLibraryDoc[])
   )
   const id = docs?.find((doc) => doc.cover_i)?.cover_i
-  return id ? `https://covers.openlibrary.org/b/id/${id}-L.jpg` : null
+  // An Apple edition we were unsure of still beats no cover at all.
+  return id ? `https://covers.openlibrary.org/b/id/${id}-L.jpg` : (apple?.[0]?.url ?? null)
 }
 
-/** The single best cover for a book, or null if nothing matched. */
-export async function bestCover(title: string, author: string | null): Promise<string | null> {
+/**
+ * The single best cover for a book, or null if nothing matched: Apple's when
+ * it's surely the real jacket, else the one given (the catalogue's own), else
+ * whatever Apple has.
+ */
+export async function bestCover(
+  title: string,
+  author: string | null,
+  fallback: string | null = null
+): Promise<string | null> {
   const apple = await searchApple(title, author).catch(() => [])
-  return apple[0]?.url ?? null
+  return apple[0]?.sure ? apple[0].url : (fallback ?? apple[0]?.url ?? null)
 }
 
 /**

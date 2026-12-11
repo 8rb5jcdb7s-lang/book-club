@@ -261,11 +261,24 @@ test('author names match across script, accents, order, initials and suffixes', 
   assert.ok(!sameAuthor('Haruki Murakami', ['Ryu Murakami']))
   assert.deepEqual(nameTokens('Kurt Vonnegut, Jr.'), ['kurt', 'vonnegut'])
   assert.equal(
-    displayAuthor(['村上春樹'], ['Haruki MURAKAMI', 'Haruki Murakami', 'Murakami Haruki', 'MURAKAMI HARUKI', 'Murakami Haruki Kenkyūkai', 'Kharuki Murakami']),
+    displayAuthor(
+      ['村上春樹'],
+      [
+        'Haruki MURAKAMI',
+        'Haruki Murakami',
+        'Murakami Haruki',
+        'MURAKAMI HARUKI',
+        'Murakami Haruki Kenkyūkai',
+        'Kharuki Murakami',
+      ]
+    ),
     'Haruki Murakami'
   )
   assert.equal(displayAuthor(['Jo Nesbø'], ['Jo Nesbo']), 'Jo Nesbø')
-  assert.equal(displayAuthor(['刘慈欣'], ['Cixin Liu', 'Cixin Liu; Liu Cixin', 'Liu Cixin']), 'Cixin Liu')
+  assert.equal(
+    displayAuthor(['刘慈欣'], ['Cixin Liu', 'Cixin Liu; Liu Cixin', 'Liu Cixin']),
+    'Cixin Liu'
+  )
 })
 
 test('titles and authors are tidied to one house style', async () => {
@@ -314,12 +327,131 @@ test('titles and authors are tidied to one house style', async () => {
 
 test('the same book is recognised across editions and titles', async () => {
   const { sameBook } = await import('../src/lib/personals.ts')
-  const mine = { title: "Smilla's Sense of Snow", author: 'Peter Høeg', open_library_id: '/works/OL258333W' }
+  const mine = {
+    title: "Smilla's Sense of Snow",
+    author: 'Peter Høeg',
+    open_library_id: '/works/OL258333W',
+  }
   // Same work under its UK title.
-  assert.ok(sameBook(mine, { title: "Miss Smilla's Feeling for Snow", author: 'Peter Hoeg', open_library_id: '/works/OL258333W' }))
+  assert.ok(
+    sameBook(mine, {
+      title: "Miss Smilla's Feeling for Snow",
+      author: 'Peter Hoeg',
+      open_library_id: '/works/OL258333W',
+    })
+  )
   // A duplicate catalogue record, or no id at all: title and author decide.
-  assert.ok(sameBook(mine, { title: 'Smilla’s Sense of Snow: A Novel', author: 'Peter Hoeg', open_library_id: '/works/OL27435400W' }))
+  assert.ok(
+    sameBook(mine, {
+      title: 'Smilla’s Sense of Snow: A Novel',
+      author: 'Peter Hoeg',
+      open_library_id: '/works/OL27435400W',
+    })
+  )
   assert.ok(sameBook(mine, { title: "Smilla's sense of snow", author: null }))
   assert.ok(!sameBook(mine, { title: "Smilla's Sense of Snow", author: 'Karin Trolle' }))
-  assert.ok(!sameBook({ title: 'Intermezzo', author: 'Sally Rooney' }, { title: 'Normal People', author: 'Sally Rooney' }))
+  assert.ok(
+    !sameBook(
+      { title: 'Intermezzo', author: 'Sally Rooney' },
+      { title: 'Normal People', author: 'Sally Rooney' }
+    )
+  )
+})
+
+test("a classic's cover comes from a publisher's edition, not a free reprint", async () => {
+  const { rankAppleCovers } = await import('../src/lib/covers.ts')
+  const art = (name: string) => `https://is1-ssl.mzstatic.com/image/thumb/${name}/100x100bb.jpg`
+  const edition = (
+    name: string,
+    price: number,
+    userRatingCount: number,
+    trackName = 'Martin Eden'
+  ) => ({
+    trackName,
+    artistName: 'Jack London',
+    artworkUrl100: art(name),
+    price,
+    userRatingCount,
+  })
+
+  // Out of copyright: the much-rated free copy has a plain-text cover.
+  const classic = rankAppleCovers(
+    [edition('free', 0, 136), edition('cheap', 0.99, 0), edition('penguin', 6.99, 40)],
+    'Martin Eden',
+    'Jack London'
+  )
+  assert.match(classic[0].url, /penguin/)
+  assert.equal(classic[0].sure, true)
+
+  // Nothing but reprints: nothing is sure, so the catalogue's cover is used.
+  const reprints = rankAppleCovers(
+    [edition('free', 0, 136), edition('cheap', 0.99, 0)],
+    'Martin Eden',
+    'Jack London'
+  )
+  assert.equal(
+    reprints.some((c) => c.sure),
+    false
+  )
+
+  // In copyright: the edition most readers rated, "&" and "and" alike.
+  const modern = rankAppleCovers(
+    [
+      {
+        ...edition('german', 15.99, 0, 'Jonathan Strange & Mr. Norrell'),
+        artistName: 'Susanna Clarke',
+      },
+      {
+        ...edition('english', 18.99, 259, 'Jonathan Strange and Mr Norrell'),
+        artistName: 'Susanna Clarke',
+      },
+    ],
+    'Jonathan Strange & Mr Norrell',
+    'Susanna Clarke'
+  )
+  assert.match(modern[0].url, /english/)
+  assert.equal(modern[0].sure, true)
+})
+
+test('a colon left dangling by a cut subtitle is dropped', async () => {
+  const { tidyTitle } = await import('../src/lib/tidy.ts')
+  assert.equal(tidyTitle('The Martian:'), 'The Martian')
+  assert.equal(tidyTitle('Empire of Pain -'), 'Empire of Pain')
+  assert.equal(tidyTitle('Who Is Maud Dixon?'), 'Who Is Maud Dixon?')
+})
+
+test('a newer member is not asked about books from before they joined', async () => {
+  const { clubStart, wasMemberFor } = await import('../src/lib/membership.ts')
+  const start = clubStart([
+    { created_at: '2026-06-10T10:00:00Z' },
+    { created_at: '2026-06-12T10:00:00Z' },
+    { created_at: '2026-12-11T10:00:00Z' },
+  ])
+  assert.equal(start, '2026-06-10T10:00:00Z')
+  // Founders answer for everything, including books added after the fact.
+  assert.equal(wasMemberFor('2026-06-12T10:00:00Z', start, '2026-02-08'), true)
+  // Someone who joined in December: only what finished since.
+  assert.equal(wasMemberFor('2026-12-11T10:00:00Z', start, '2026-12-08'), false)
+  assert.equal(wasMemberFor('2026-12-11T10:00:00Z', start, '2027-01-20'), true)
+  assert.equal(wasMemberFor(null, start, '2026-02-08'), true)
+})
+
+test('someone trying the club out is left out of the picking order', async () => {
+  const { pickQueue } = await import('../src/lib/picks.ts')
+  const member = (id: string, extra = {}) => ({
+    id,
+    display_name: id,
+    avatar_url: null,
+    created_at: '2026-06-10',
+    ...extra,
+  })
+  const queue = pickQueue(
+    [],
+    [member('a'), member('guest', { in_pick_rotation: false }), member('b')],
+    '2026-12-10'
+  )
+  assert.deepEqual(
+    queue.map((q) => q.profile.id),
+    ['a', 'b']
+  )
 })

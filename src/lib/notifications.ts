@@ -1,3 +1,4 @@
+import { clubStart, wasMemberFor } from './membership'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { daysBetween, formatDate, todayStr } from '@/lib/dates'
@@ -31,6 +32,8 @@ type Member = {
   email: string
   wantsEmail: boolean
   avatarUrl: string | null
+  /** When they signed up, for leaving newer members out of older books. */
+  joinedAt: string | null
 }
 
 /**
@@ -157,6 +160,7 @@ async function loadMembers(admin: Admin): Promise<Member[]> {
       // The column comes from a migration; before it exists, everyone is in.
       wantsEmail: p.email_notifications !== false,
       avatarUrl: (p.avatar_url as string | null) ?? null,
+      joinedAt: (p.created_at as string | null) ?? null,
     }))
     .filter((m) => m.email)
 }
@@ -441,6 +445,7 @@ export async function notifyLastToRate(siteUrl: string): Promise<number> {
     loadMembers(admin),
   ])
   if (members.length < 3) return 0
+  const start = clubStart(members.map((m) => ({ created_at: m.joinedAt })))
 
   const cutoff = Date.now() - NUDGE_AFTER_DAYS * 24 * 60 * 60 * 1000
   const nudged = new Set<string>()
@@ -454,7 +459,10 @@ export async function notifyLastToRate(siteUrl: string): Promise<number> {
       (r) => r.book_id === book.id && (r.rating !== null || r.did_not_finish)
     )
     const responded = new Set(responses.map((r) => r.user_id as string))
-    const missing = members.filter((m) => !responded.has(m.id))
+    // Someone who joined after the book was finished isn't chased for it.
+    const missing = members.filter(
+      (m) => !responded.has(m.id) && wasMemberFor(m.joinedAt, start, book.date_finished)
+    )
     if (missing.length !== 1) continue
 
     // Everyone else must have been done for a couple of days — not five

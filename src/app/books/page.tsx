@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/supabase/user'
 import BookHistory, { type HistoryRow } from '@/components/BookHistory'
 import { daysTaken, historicalPace } from '@/lib/pace'
+import { clubStart, wasMemberFor } from '@/lib/membership'
 
 export const metadata: Metadata = { title: 'History' }
 
@@ -27,6 +28,11 @@ export default async function BooksPage() {
       .select('*, profile:profiles!user_id(display_name)'),
     getSessionUser(supabase),
   ])
+
+  // Books from before a newer member joined aren't theirs to rate.
+  const { data: joins } = await supabase.from('profiles').select('id, created_at')
+  const start = clubStart(joins ?? [])
+  const joinedAt = (joins ?? []).find((p) => p.id === user?.id)?.created_at
 
   // Books the signed-in member has settled: given a score or marked "did not finish".
   const settledByMe = new Set(
@@ -56,7 +62,10 @@ export default async function BooksPage() {
         ? breakdown.reduce((sum, r) => sum + r.rating, 0) / breakdown.length
         : null,
       breakdown,
-      needsMyRating: Boolean(user) && !settledByMe.has(book.id),
+      needsMyRating:
+        Boolean(user) &&
+        !settledByMe.has(book.id) &&
+        wasMemberFor(joinedAt, start, book.date_finished),
     }
   })
 

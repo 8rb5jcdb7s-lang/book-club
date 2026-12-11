@@ -35,7 +35,8 @@ function tidyPunctuation(text: string): string {
  * ever repairs; it doesn't flatten.
  */
 export function tidyTitle(raw: string): string {
-  const text = tidyPunctuation(raw)
+  // A colon or dash left dangling where a subtitle was cut off says nothing.
+  const text = tidyPunctuation(raw).replace(/\s*[:;,–—-]+$/, '')
   if (!text) return text
   const letters = text.replace(/[^\p{L}]/gu, '')
   // A title shouted throughout carries no information in its capitals.

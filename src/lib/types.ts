@@ -6,6 +6,11 @@ export type Profile = {
   avatar_url: string | null
   /** Present once supabase/migrations/add_profile_bio.sql has been run. */
   bio?: string | null
+  /**
+   * False for someone trying the club out, who isn't asked to pick books yet.
+   * Present once supabase/migrations/add_pick_rotation.sql has been run.
+   */
+  in_pick_rotation?: boolean | null
   created_at: string
 }
 

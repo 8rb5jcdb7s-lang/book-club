@@ -1,3 +1,4 @@
+import { clubStart, wasMemberFor } from '@/lib/membership'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/supabase/user'
@@ -14,9 +15,9 @@ export default async function Nav() {
 
   if (!user) return null
 
-  const [{ data: profile }, { data: books }, { data: mine }] = await Promise.all([
-    supabase.from('profiles').select('display_name, avatar_url').eq('id', user.id).single(),
-    supabase.from('books').select('id, status'),
+  const [{ data: profiles }, { data: books }, { data: mine }] = await Promise.all([
+    supabase.from('profiles').select('id, display_name, avatar_url, created_at'),
+    supabase.from('books').select('id, status, date_finished'),
     supabase.from('ratings_notes').select('*').eq('user_id', user.id),
   ])
   // Finished books this member hasn't scored or marked "did not finish":
@@ -24,7 +25,15 @@ export default async function Nav() {
   const settled = new Set(
     (mine ?? []).filter((r) => r.rating !== null || r.did_not_finish).map((r) => r.book_id)
   )
-  const unrated = (books ?? []).filter((b) => b.status === 'finished' && !settled.has(b.id)).length
+  const profile = (profiles ?? []).find((p) => p.id === user.id)
+  const start = clubStart(profiles ?? [])
+  // Books from before a newer member joined aren't theirs to rate.
+  const unrated = (books ?? []).filter(
+    (b) =>
+      b.status === 'finished' &&
+      !settled.has(b.id) &&
+      wasMemberFor(profile?.created_at, start, b.date_finished)
+  ).length
   // Books the club hasn't read yet light up their own tab, not History.
   const bookTabs: Record<string, string> = {}
   for (const b of books ?? []) {

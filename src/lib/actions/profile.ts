@@ -1,5 +1,6 @@
 'use server'
 
+import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/supabase/user'
@@ -173,4 +174,11 @@ export async function sendTestEmail(): Promise<TestEmailResult> {
   }
 
   return { ok: true, message: `Sent to ${user.email}. Everything is set up.` }
+}
+
+/** The welcome page's last button: the new member has been shown round. */
+export async function finishWelcome(): Promise<void> {
+  const supabase = await createClient()
+  await supabase.auth.updateUser({ data: { needs_welcome: false } })
+  redirect('/')
 }

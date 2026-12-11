@@ -4,7 +4,8 @@ import { getSessionUser } from '@/lib/supabase/user'
 
 // /api/keep-alive is called by Vercel Cron (no session) to stop Supabase pausing.
 // /whats-new is the release notes, readable from a link without signing in.
-const PUBLIC_PATHS = ['/login', '/auth/callback', '/api/keep-alive', '/whats-new']
+// /join is where an invited member starts.
+const PUBLIC_PATHS = ['/login', '/auth/callback', '/api/keep-alive', '/whats-new', '/join']
 
 export async function proxy(request: NextRequest) {
   const isPublicPath = PUBLIC_PATHS.some((path) =>

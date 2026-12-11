@@ -1,4 +1,4 @@
-import { bestCover } from './covers'
+import { appleSearch, bestCover } from './covers'
 import { chooseGenre } from './genres'
 import { chooseSynopsis, cleanSynopsis, matchesBook, pickBlurb } from './synopsis'
 import { displayAuthor, foldText, nameTokens, sameAuthor } from './names.ts'
@@ -36,13 +36,6 @@ type OpenLibraryEditionsResponse = {
   entries?: OpenLibraryEdition[]
 }
 
-type AppleBook = {
-  trackName?: string
-  artistName?: string
-  genres?: string[]
-  description?: string
-}
-
 /**
  * What Apple Books knows about a book, if it can be found: its genres (most
  * specific first) and the publisher's description.
@@ -51,16 +44,8 @@ async function getAppleBook(
   title: string,
   author: string | null
 ): Promise<{ genres: string[]; description: string | null }> {
-  const term = encodeURIComponent(`${title} ${author ?? ''}`.trim())
-  const res = await fetch(
-    `https://itunes.apple.com/search?term=${term}&entity=ebook&limit=25&country=us&lang=en_us`
-  )
-  if (!res.ok) return { genres: [], description: null }
-  const data: { results?: AppleBook[] } = await res.json()
-
-  const matches = (data.results ?? []).filter((r) =>
-    matchesBook(title, author, r.trackName, r.artistName)
-  )
+  const results = await appleSearch(title, author).catch(() => [])
+  const matches = results.filter((r) => matchesBook(title, author, r.trackName, r.artistName))
   // Without an author to check against, a same-titled book's blurb is too
   // easy to pick up by mistake.
   const description = author ? pickBlurb(matches.map((r) => r.description)) : null
@@ -148,6 +133,11 @@ type SearchDoc = OpenLibraryDoc & {
 const NOT_THE_BOOK =
   /\b(summary|study guide|analysis of|sparknotes|cliffsnotes|workbook|conversation starters|book review)\b/i
 
+// Retellings, abridgements and single volumes of a split-up book, which
+// catalogues file as works of their own, sometimes under the adapter's name.
+const NOT_THE_ORIGINAL =
+  /\[adaptation\]|\((abridged|adapted|retold)\b[^)]*\)|\billustrated classics\b|\bclassics, stage \d|\bgraded readers?\b|\[\d+\/\d+\]/i
+
 // Box sets, bundles and multi-book editions: the club reads one book at a
 // time. Deliberately narrow, so real single books survive ("The New York
 // Trilogy", "Collected Stories").
@@ -199,7 +189,10 @@ function rankMatches(query: string, docs: SearchDoc[]): BookMatch[] {
     // The title search hands back the English edition's title for works
     // first published in another language. (An edition can also be a study
     // guide of the book; then use the work's own title.)
-    const editionTitle = doc.editions?.docs?.[0]?.title
+    const bestEdition = doc.editions?.docs?.[0]?.title
+    // An edition named in another script (基度山伯爵) is no use to someone who
+    // typed in this one.
+    const editionTitle = bestEdition && /\p{Script=Latin}/u.test(bestEdition) ? bestEdition : null
     // The matching edition's jacket, before the work's (often the original-language one).
     const coverId = doc.editions?.docs?.[0]?.cover_i ?? doc.cover_i ?? null
     const title =
@@ -207,6 +200,7 @@ function rankMatches(query: string, docs: SearchDoc[]): BookMatch[] {
         ? editionTitle
         : doc.title
     if (!doc.key || !title || NOT_THE_BOOK.test(title) || NOT_ONE_BOOK.test(title)) return
+    if (NOT_THE_ORIGINAL.test(doc.title ?? '') || NOT_THE_ORIGINAL.test(title)) return
     // Authors filed under another script (村上春樹) are shown, and matched,
     // by the romanised name the catalogue also keeps.
     const authorNames = [...(doc.author_name ?? []), ...(doc.author_alternative_name ?? [])]
@@ -253,7 +247,8 @@ function rankMatches(query: string, docs: SearchDoc[]): BookMatch[] {
         title: tidyTitle(title),
         author,
         year: doc.first_publish_year ?? null,
-        pageCount: doc.number_of_pages_median ?? null,
+        // A length of a page or two is a cataloguing slip, not a book.
+        pageCount: (doc.number_of_pages_median ?? 0) > 10 ? doc.number_of_pages_median! : null,
         thumbUrl: coverId ? `https://covers.openlibrary.org/b/id/${coverId}-M.jpg` : null,
         coverId,
         authorNames,
@@ -481,13 +476,16 @@ async function getSubjects(workKey: string): Promise<string[]> {
 
 /** Fills in everything else about a book someone picked from the search. */
 export async function bookDetails(match: BookMatch): Promise<BookLookupResult> {
-  const [editions, openLibrarySynopsis, subjects, appleCover, apple] = await Promise.all([
+  const catalogueCover = match.coverId
+    ? `https://covers.openlibrary.org/b/id/${match.coverId}-L.jpg`
+    : null
+  const [editions, openLibrarySynopsis, subjects, coverUrl, apple] = await Promise.all([
     getEditions(match.key).catch(() => []),
     getSynopsis(match.key).catch(() => null),
     getSubjects(match.key).catch(() => []),
     // Prefer a sharp, current-edition cover from Apple Books; fall back to
     // the large Open Library image.
-    bestCover(match.title, match.author).catch(() => null),
+    bestCover(match.title, match.author, catalogueCover).catch(() => catalogueCover),
     // Without Apple's genres, the genre is worked out from the subjects alone.
     getAppleBook(match.title, match.author).catch(() => ({ genres: [], description: null })),
   ])
@@ -504,9 +502,7 @@ export async function bookDetails(match: BookMatch): Promise<BookLookupResult> {
       subjects,
       firstPublishYear: match.year,
     }),
-    coverUrl:
-      appleCover ??
-      (match.coverId ? `https://covers.openlibrary.org/b/id/${match.coverId}-L.jpg` : null),
+    coverUrl,
     openLibraryId: match.key,
     // The publisher's blurb from Apple Books reads better than Open Library's
     // notes, unless it's only a line or two.

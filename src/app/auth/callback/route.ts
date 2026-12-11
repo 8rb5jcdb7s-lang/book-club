@@ -20,14 +20,25 @@ export async function GET(request: Request) {
 
   const supabase = await createClient()
 
+  // A member signing in for the first time is shown round before anything else.
+  const isNew = async () => {
+    const { data } = await supabase.auth.getUser()
+    return data.user?.user_metadata?.needs_welcome === true
+  }
+
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code)
-    if (!error) return NextResponse.redirect(`${origin}${next}`)
+    if (!error) return NextResponse.redirect(`${origin}${(await isNew()) ? '/welcome' : next}`)
   } else if (tokenHash && type) {
     // Invite / recovery / magic-link emails that use the token-hash template.
     const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash })
     if (!error) {
-      const destination = type === 'invite' || type === 'recovery' ? '/profile' : next
+      const destination =
+        type === 'invite' || (await isNew())
+          ? '/welcome'
+          : type === 'recovery'
+            ? '/profile?tab=settings'
+            : next
       return NextResponse.redirect(`${origin}${destination}`)
     }
   }
