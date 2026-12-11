@@ -1,3 +1,4 @@
+import { resolveFavorites, type Favorite } from '@/lib/favorites'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import Avatar from '@/components/Avatar'
@@ -45,6 +46,7 @@ export default async function ClubPage() {
     { data: finishes },
     { data: votes },
     { data: personals },
+    { data: favoriteRows },
     {
       data: { user },
     },
@@ -62,6 +64,8 @@ export default async function ClubPage() {
         'id, user_id, title, author, cover_url, page_count, publish_year, status, rating, date_started, date_finished, note, source, created_at'
       )
       .limit(5000),
+    // Missing until the favorites migration has been run.
+    supabase.from('favorites').select('*'),
     getSessionUser(supabase),
   ])
 
@@ -74,6 +78,8 @@ export default async function ClubPage() {
   )
   const allFinishes = (finishes as BookFinish[] | null) ?? []
   const allPersonals = withoutClubReads((personals as PersonalBook[] | null) ?? [], allBooks)
+
+  const allFavorites = (favoriteRows as Favorite[] | null) ?? []
 
   const everyone = members.map((member) => {
     const mine = allPersonals.filter((p) => p.user_id === member.id)
@@ -93,6 +99,11 @@ export default async function ClubPage() {
       // The last one is already shown large; these are the ones before it.
       recent: read.filter((p) => p.cover_url).slice(1, 8),
       stats,
+      loved: resolveFavorites(
+        allFavorites.filter((f) => f.user_id === member.id),
+        allBooks,
+        (personals as PersonalBook[] | null) ?? []
+      ),
       favourite: top ? { book: bookById.get(top.book_id), score: top.rating as number } : null,
       personalCount: read.length,
       clubCount: scores.length,
@@ -115,6 +126,7 @@ export default async function ClubPage() {
     card.personalCount +
     card.reading.length +
     card.badges.length * 2 +
+    card.loved.length * 2 +
     (card.member.avatar_url ? 5 : 0) +
     (card.member.bio ? 5 : 0)
   const cards = [...everyone].sort(
@@ -185,6 +197,7 @@ export default async function ClubPage() {
             lastRead,
             recent,
             stats,
+            loved,
             favourite,
             personalCount,
             clubCount,
@@ -225,6 +238,31 @@ export default async function ClubPage() {
                 </div>
 
                 {member.bio && <p className="line-clamp-2 text-sm text-stone-700">{member.bio}</p>}
+
+                {loved.length > 0 && (
+                  <div>
+                    <p className="eyebrow mb-1.5">
+                      <span aria-hidden="true" className="text-rose-500">
+                        ♥
+                      </span>{' '}
+                      Favorites
+                    </p>
+                    <div className="flex gap-2">
+                      {loved.map((book) => (
+                        <span key={book.favoriteId} title={book.title} className="shrink-0">
+                          <BookCover
+                            coverUrl={book.cover_url}
+                            title={book.title}
+                            author={book.author}
+                            className="h-[5.25rem] w-14"
+                            size="sm"
+                            whole
+                          />
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {(reading.length > 0 || lastRead) && (
                   <div className="panel flex items-center gap-3 p-3">
