@@ -14,6 +14,8 @@ export type CoverOption = {
   source: 'Apple Books' | 'Open Library'
   /** What the result is, e.g. the edition's title and author. */
   label: string
+  /** An edition in another language: only offered when asked for. */
+  foreign?: boolean
 }
 
 export type AppleResult = {
@@ -45,7 +47,7 @@ function normalize(text: string): string {
 
 // Apple's catalogue is full of study guides and summaries of famous books.
 const NOT_THE_BOOK =
-  /\b(summary|study guide|analysis|sparknotes|cliffsnotes|workbook|notes on|a guide to|conversation starters|trivia|book review)\b/i
+  /\b(summary|study guide|analysis|sparknotes|cliffsnotes|workbook|notes on|a guide to|conversation starters|trivia|book review|graphic novel|coloring book)\b/i
 
 function appleArtwork(url: string, size: string): string {
   return url.replace(/\/\d+x\d+[a-z]*\.(jpg|png)$/i, `/${size}.$1`)
@@ -214,7 +216,8 @@ export function rankAppleCovers(
     const ratings = result.userRatingCount ?? 0
     const price = result.price ?? 0
     // Never chosen automatically: the adaptation's jacket, or another language's.
-    const tieIn = isTieIn(result) || isForeignEdition(result)
+    const foreign = isForeignEdition(result)
+    const tieIn = isTieIn(result) || foreign
     const sure =
       !tieIn &&
       (reprinted
@@ -231,6 +234,7 @@ export function rankAppleCovers(
         label: `${result.trackName}${result.artistName ? ` — ${result.artistName}` : ''}`,
         sure,
         tieIn,
+        foreign,
       },
     }
   })
@@ -301,7 +305,10 @@ export async function searchCovers(title: string, author: string | null): Promis
   ])
 
   const seen = new Set<string>()
-  return [...apple.slice(0, 10), ...openLibrary].filter((option) => {
+  // English editions first; other languages last, for the picker to hold back.
+  const ours = apple.filter((cover) => !cover.foreign).slice(0, 10)
+  const theirs = apple.filter((cover) => cover.foreign).slice(0, 6)
+  return [...ours, ...openLibrary, ...theirs].filter((option) => {
     if (seen.has(option.url)) return false
     seen.add(option.url)
     return true

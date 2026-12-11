@@ -6,6 +6,7 @@ import BookCover from '@/components/BookCover'
 import PersonalActions from '@/components/PersonalActions'
 import Synopsis from '@/components/Synopsis'
 import { formatDate, todayStr } from '@/lib/dates'
+import { amazonUrl, goodreadsUrl } from '@/lib/bookLinks'
 import { needsMatch, sameBook, type PersonalBook } from '@/lib/personals'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/supabase/user'
@@ -82,31 +83,42 @@ export default async function PersonalBookPage({ params }: { params: Promise<{ i
     },
   ].filter((fact): fact is { label: string; value: string } => Boolean(fact.value))
   const readerName = isMine ? 'You' : (reader?.display_name ?? 'A member')
-  const goodreads = book.goodreads_book_id
-    ? `https://www.goodreads.com/book/show/${encodeURIComponent(book.goodreads_book_id)}`
-    : `https://www.goodreads.com/search?${new URLSearchParams({ q: book.title, search_type: 'books', 'search[field]': 'title' })}`
-
-  const links = (
-    <a
-      href={goodreads}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="btn bg-[#efe3cc] hover:bg-[#e6d6b8]"
-    >
-      Goodreads <span aria-hidden="true">↗</span>
-    </a>
+  // The same row as under a club book's cover: Edit, then where to find it.
+  const linkBook = {
+    title: book.title,
+    author: book.author,
+    goodreads_id: book.goodreads_book_id ?? null,
+    amazon_asin: null,
+  }
+  const actions = (
+    <div className="flex flex-wrap items-center gap-2 pt-1">
+      {isMine && (
+        <Link href={`/personals/${book.id}/edit`} className="btn btn-secondary">
+          Edit
+        </Link>
+      )}
+      <a
+        href={goodreadsUrl(linkBook)}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="btn bg-[#efe3cc] hover:bg-[#e6d6b8]"
+      >
+        Goodreads <span aria-hidden="true">↗</span>
+      </a>
+      <a
+        href={amazonUrl(linkBook)}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="btn bg-orange-200 hover:bg-orange-300"
+      >
+        Amazon <span aria-hidden="true">↗</span>
+      </a>
+    </div>
   )
 
   return (
-    <div className="space-y-6">
-      <Link
-        href={`/members/${book.user_id}#personals`}
-        className="inline-block text-sm font-bold text-stone-500 hover:text-ink"
-      >
-        ← {isMine ? 'Your personals' : `${reader?.display_name ?? 'Their'}’s personals`}
-      </Link>
-
-      {/* The same frame as a club book's page: cover on the left, the book in a card, then sections. */}
+    <div>
+      {/* The standard book page, as for a club book: cover with the buttons under it, the book in a card, then sections. */}
       <div className="space-y-10 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start lg:gap-x-8 lg:gap-y-10 lg:space-y-0">
         <div className="card flex flex-col gap-6 p-5 sm:flex-row sm:p-6 lg:contents">
           <div className="mx-auto w-40 shrink-0 self-start sm:mx-0 sm:w-44 lg:sticky lg:top-24 lg:col-start-1 lg:row-span-4 lg:row-start-1 lg:w-auto lg:space-y-5">
@@ -117,7 +129,7 @@ export default async function PersonalBookPage({ params }: { params: Promise<{ i
               className="aspect-[2/3] w-full"
               size="lg"
             />
-            <div className="hidden flex-wrap gap-2 lg:flex">{links}</div>
+            <div className="hidden lg:block">{actions}</div>
           </div>
 
           <div className="min-w-0 flex-1 space-y-4 lg:col-start-2 lg:rounded-3xl lg:border-2 lg:border-ink lg:bg-white lg:p-6 lg:shadow-[0_5px_0_0_var(--color-ink)]">
@@ -142,7 +154,7 @@ export default async function PersonalBookPage({ params }: { params: Promise<{ i
             </div>
 
             {facts.length > 0 && (
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
                 {facts.map((fact) => (
                   <div key={fact.label}>
                     <dt className="text-xs font-medium tracking-wide text-stone-400 uppercase">
@@ -156,11 +168,11 @@ export default async function PersonalBookPage({ params }: { params: Promise<{ i
 
             {synopsis && <Synopsis text={synopsis} />}
 
-            <div className="flex flex-wrap gap-2 lg:hidden">{links}</div>
+            <div className="lg:hidden">{actions}</div>
           </div>
         </div>
 
-        <div className="space-y-8 lg:col-start-2">
+        <div className="grid gap-8 lg:col-start-2 xl:grid-cols-2">
           <section>
             <h2 className="section-title mb-3">
               {isMine ? 'Your rating & note' : `What ${reader?.display_name ?? 'they'} thought`}
@@ -275,6 +287,15 @@ export default async function PersonalBookPage({ params }: { params: Promise<{ i
             </section>
           )}
         </div>
+
+        <nav aria-label="Back to the shelf" className="flex lg:col-start-2">
+          <Link href={`/members/${book.user_id}#personals`} className="btn btn-secondary min-w-0">
+            <span aria-hidden="true">←</span>
+            <span className="truncate">
+              {isMine ? 'Your personals' : `${reader?.display_name ?? 'Their'}’s personals`}
+            </span>
+          </Link>
+        </nav>
       </div>
     </div>
   )

@@ -22,6 +22,8 @@ export default function CoverPicker({
   // Pictures that turned out not to be shaped like a book jacket (or failed to load).
   const [misshapen, setMisshapen] = useState<Set<string>>(new Set())
   const hide = (url: string) => setMisshapen((seen) => new Set(seen).add(url))
+  // Editions in other languages stay out of the way unless asked for.
+  const [otherLanguages, setOtherLanguages] = useState(false)
   const [status, setStatus] = useState<'idle' | 'loading' | 'error'>(autoLoad ? 'loading' : 'idle')
 
   async function load() {
@@ -91,6 +93,7 @@ export default function CoverPicker({
             {options.map((option) => {
               const selected = option.url === value
               if (misshapen.has(option.url) && !selected) return null
+              if (option.foreign && !otherLanguages && !selected) return null
               return (
                 <li key={option.url}>
                   <button
@@ -123,6 +126,15 @@ export default function CoverPicker({
               )
             })}
           </ul>
+          {!otherLanguages && options.some((o) => o.foreign && !misshapen.has(o.url)) && (
+            <button
+              type="button"
+              onClick={() => setOtherLanguages(true)}
+              className="btn btn-ghost btn-sm mt-2"
+            >
+              Show editions in other languages
+            </button>
+          )}
         </>
       )}
     </div>
