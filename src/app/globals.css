@@ -58,7 +58,12 @@
 
 @layer components {
   .page-title {
-    @apply text-4xl font-semibold text-ink;
+    @apply text-3xl font-semibold text-ink sm:text-4xl;
+  }
+
+  /* A number riding along with a page title: "History 11". */
+  .title-count {
+    @apply ml-2 align-middle text-base font-extrabold text-stone-400 tabular-nums;
   }
 
   .section-title {

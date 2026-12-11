@@ -49,9 +49,8 @@ export default async function Personals({
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4">
         <h2 className="section-title">{isMe ? 'Your personals' : `${firstName}’s personals`}</h2>
         <p className="text-sm text-stone-500">
-          Read outside the club
           {books.length > 0 &&
-            ` · ${[read > 0 ? `${read} finished` : '', reading > 0 ? `${reading} on the go` : '']
+            `${[read > 0 ? `${read} finished` : '', reading > 0 ? `${reading} on the go` : '']
               .filter(Boolean)
               .join(', ')}`}
         </p>

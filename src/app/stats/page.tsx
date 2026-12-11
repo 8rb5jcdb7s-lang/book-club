@@ -74,7 +74,7 @@ function Award({
         title={book.title}
         author={book.author}
         className="h-24 w-16 shrink-0"
-            size="sm"
+        size="sm"
       />
       <div className="min-w-0">
         <p className="eyebrow text-accent">{label}</p>
@@ -94,7 +94,13 @@ function Leaderboard({
 }: {
   title: string
   subtitle: string
-  rows: { profile: Profile; averageRating: number; detail: string; books?: Book[]; booksTitle?: string }[]
+  rows: {
+    profile: Profile
+    averageRating: number
+    detail: string
+    books?: Book[]
+    booksTitle?: string
+  }[]
 }) {
   return (
     <section className="card p-5 sm:p-6">
@@ -208,7 +214,11 @@ function DeltaList({
               </div>
               <span
                 className={`chip min-w-12 justify-center tabular-nums ${
-                  row.delta > 0.04 ? 'bg-emerald-200' : row.delta < -0.04 ? 'bg-rose-200' : 'bg-stone-100'
+                  row.delta > 0.04
+                    ? 'bg-emerald-200'
+                    : row.delta < -0.04
+                      ? 'bg-rose-200'
+                      : 'bg-stone-100'
                 }`}
               >
                 {signed(row.delta)}
@@ -227,8 +237,20 @@ function TasteRow({ label, pair, tone }: { label: string; pair: TastePair; tone:
       <p className="eyebrow">{label}</p>
       <div className="mt-2 flex items-center gap-3">
         <div className="flex -space-x-2">
-          <Avatar name={pair.a.display_name} url={pair.a.avatar_url} size={10} showTooltip={false} profileId={pair.a.id} />
-          <Avatar name={pair.b.display_name} url={pair.b.avatar_url} size={10} showTooltip={false} profileId={pair.b.id} />
+          <Avatar
+            name={pair.a.display_name}
+            url={pair.a.avatar_url}
+            size={10}
+            showTooltip={false}
+            profileId={pair.a.id}
+          />
+          <Avatar
+            name={pair.b.display_name}
+            url={pair.b.avatar_url}
+            size={10}
+            showTooltip={false}
+            profileId={pair.b.id}
+          />
         </div>
         <div className="min-w-0">
           <p className="font-serif text-lg leading-tight font-semibold text-stone-900">
@@ -272,15 +294,15 @@ export default async function StatsPage({
       data: { user },
     },
   ] = await Promise.all([
-      supabase.from('books').select('*'),
-      supabase.from('ratings_notes').select('*'),
-      supabase.from('profiles').select('*'),
-      supabase.from('quotes').select('*'),
-      supabase.from('book_finishes').select('*'),
-      // Missing (null) until the reactions migration has been run.
-      supabase.from('reactions').select('note_id, quote_id, user_id, emoji'),
-      getSessionUser(supabase),
-    ])
+    supabase.from('books').select('*'),
+    supabase.from('ratings_notes').select('*'),
+    supabase.from('profiles').select('*'),
+    supabase.from('quotes').select('*'),
+    supabase.from('book_finishes').select('*'),
+    // Missing (null) until the reactions migration has been run.
+    supabase.from('reactions').select('note_id, quote_id, user_id, emoji'),
+    getSessionUser(supabase),
+  ])
 
   const allBooks = books ?? []
   const p = profiles ?? []
@@ -339,7 +361,12 @@ export default async function StatsPage({
   const reactions = reactionRows as ReactionRow[] | null
   const quoteReactions =
     reactions &&
-    summarizeReactions(reactions, 'quote_id', user?.id ?? null, new Map(p.map((m) => [m.id, m.display_name])))
+    summarizeReactions(
+      reactions,
+      'quote_id',
+      user?.id ?? null,
+      new Map(p.map((m) => [m.id, m.display_name]))
+    )
   const likes = reactionCounts(reactions ?? [], 'quote_id')
   const mostLiked = [...quotesWithContext]
     .filter((quote) => likes.has(quote.id))
@@ -355,7 +382,9 @@ export default async function StatsPage({
     .filter((m) => pairs.some((pair) => pair.a.id === m.id || pair.b.id === m.id))
     .sort((x, y) => x.display_name.localeCompare(y.display_name))
   const gapBetween = (x: string, y: string) =>
-    pairs.find((pair) => (pair.a.id === x && pair.b.id === y) || (pair.a.id === y && pair.b.id === x))
+    pairs.find(
+      (pair) => (pair.a.id === x && pair.b.id === y) || (pair.a.id === y && pair.b.id === x)
+    )
   // Colours run from the club's closest pair (green) to its furthest (red).
   const minGap = Math.min(...pairs.map((pair) => pair.averageGap))
   const gapRange = Math.max(0.1, Math.max(...pairs.map((pair) => pair.averageGap)) - minGap)
@@ -366,13 +395,16 @@ export default async function StatsPage({
   const deadlines = new Map(deadlineRecords(b, f, p).map((d) => [d.profile.id, d]))
   const eras = eraBreakdown(b)
   const maxEraCount = Math.max(1, ...eras.map((era) => era.books.length))
-  const oldest = [...b].filter((book) => book.publish_year).sort((x, y) => x.publish_year! - y.publish_year!)[0]
+  const oldest = [...b]
+    .filter((book) => book.publish_year)
+    .sort((x, y) => x.publish_year! - y.publish_year!)[0]
 
   const scopeLabel = year ? `in ${year}` : 'together'
 
   // The books behind each figure, for the covers that pop up on hover.
   const newestFirst = [...shelf].reverse()
-  const booksInMonth = (key: string) => shelf.filter((book) => book.date_finished?.slice(0, 7) === key)
+  const booksInMonth = (key: string) =>
+    shelf.filter((book) => book.date_finished?.slice(0, 7) === key)
   const booksInGenre = (genre: string) =>
     newestFirst.filter((book) => (book.genre || 'Uncategorized') === genre)
   const booksPickedBy = (id: string) => newestFirst.filter((book) => book.picked_by === id)
@@ -401,7 +433,6 @@ export default async function StatsPage({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="page-title">Stats</h1>
-          <p className="mt-1 text-sm text-stone-500">Everything we&apos;ve read, recapped.</p>
         </div>
         {years.length > 0 && (
           <nav
@@ -417,7 +448,9 @@ export default async function StatsPage({
                   scroll={false}
                   aria-current={active ? 'page' : undefined}
                   className={`rounded-full border-2 px-3 py-0.5 text-sm font-extrabold whitespace-nowrap transition-colors ${
-                    active ? 'border-ink bg-sun text-ink' : 'border-transparent text-stone-600 hover:text-ink'
+                    active
+                      ? 'border-ink bg-sun text-ink'
+                      : 'border-transparent text-stone-600 hover:text-ink'
                   }`}
                 >
                   {y ?? 'All time'}
@@ -523,9 +556,6 @@ export default async function StatsPage({
           {months.length > 1 && (
             <section className="card p-5 sm:p-6">
               <h2 className="section-title">Pages by month</h2>
-              <p className="text-sm text-stone-500">
-                Counted in the month each book was finished. Hover or tap a bar to see the books.
-              </p>
               <div className="no-scrollbar mt-5 overflow-x-auto">
                 <ol
                   className="grid h-48 items-end gap-1.5 sm:gap-2"
@@ -557,7 +587,10 @@ export default async function StatsPage({
                             : 'bg-stone-200'
                         }`}
                         style={{
-                          height: month.pages > 0 ? `${Math.max(6, (month.pages / maxMonthPages) * 78)}%` : '3px',
+                          height:
+                            month.pages > 0
+                              ? `${Math.max(6, (month.pages / maxMonthPages) * 78)}%`
+                              : '3px',
                           animationDelay: `${Math.min(i, 16) * 40}ms`,
                         }}
                       />
@@ -653,10 +686,6 @@ export default async function StatsPage({
             <div className="grid gap-6 lg:grid-cols-2">
               <section className="card p-5 sm:p-6">
                 <h2 className="section-title">How we score</h2>
-                <p className="text-sm text-stone-500">
-                  All {totalRatings} ratings{year ? ` from ${year}` : ''}, by score. Half points
-                  count with the number below. Hover or tap a bar to see the books.
-                </p>
                 <ol className="mt-5 grid h-40 grid-cols-10 items-end gap-1.5 sm:gap-2">
                   {distribution.map((n, i) => (
                     <CoverPopover
@@ -693,9 +722,6 @@ export default async function StatsPage({
 
               <section className="card flex flex-col p-5 sm:p-6">
                 <h2 className="section-title">Taste test</h2>
-                <p className="text-sm text-stone-500">
-                  Whose scores line up — and whose really don&apos;t.
-                </p>
                 {closest ? (
                   <div className="mt-4 grid flex-1 content-start gap-3">
                     <TasteRow label="Most in sync" pair={closest} tone="bg-emerald-100" />
@@ -747,8 +773,7 @@ export default async function StatsPage({
                           >
                             {m.pickCount} {m.pickCount === 1 ? 'pick' : 'picks'}
                           </CoverPopover>{' '}
-                          · {m.quoteCount}{' '}
-                          {m.quoteCount === 1 ? 'quote' : 'quotes'}
+                          · {m.quoteCount} {m.quoteCount === 1 ? 'quote' : 'quotes'}
                           {m.dnfCount > 0 && ` · ${m.dnfCount} unfinished`}
                         </div>
                       </div>
@@ -772,7 +797,10 @@ export default async function StatsPage({
                         <p className="flex items-center justify-between gap-2">
                           <span className="min-w-0 truncate text-stone-600">
                             <span className="text-stone-400">Loved </span>
-                            <Link href={`/books/${m.favorite.book.id}`} className="font-medium text-stone-800 hover:underline">
+                            <Link
+                              href={`/books/${m.favorite.book.id}`}
+                              className="font-medium text-stone-800 hover:underline"
+                            >
                               {m.favorite.book.title}
                             </Link>
                           </span>
@@ -783,7 +811,10 @@ export default async function StatsPage({
                         <p className="flex items-center justify-between gap-2">
                           <span className="min-w-0 truncate text-stone-600">
                             <span className="text-stone-400">Not so much </span>
-                            <Link href={`/books/${m.leastFavorite.book.id}`} className="font-medium text-stone-800 hover:underline">
+                            <Link
+                              href={`/books/${m.leastFavorite.book.id}`}
+                              className="font-medium text-stone-800 hover:underline"
+                            >
                               {m.leastFavorite.book.title}
                             </Link>
                           </span>
@@ -801,10 +832,6 @@ export default async function StatsPage({
           {racers.length > 0 && (
             <section className="card p-5 sm:p-6">
               <h2 className="section-title">Race to the finish</h2>
-              <p className="text-sm text-stone-500">
-                From the “I finished it!” button: who crosses the line first, who keeps everyone
-                waiting, and how often each person met the due date.
-              </p>
               <div className="no-scrollbar mt-4 overflow-x-auto">
                 <table className="w-full min-w-[26rem] text-sm">
                   <thead className="text-left text-xs font-semibold tracking-wider text-stone-500 uppercase">
@@ -838,7 +865,9 @@ export default async function StatsPage({
                             books={finishedFirst.get(r.profile.id) ?? []}
                             title={`${r.profile.display_name} finished first`}
                             className={`inline-flex h-7 min-w-7 items-center justify-center rounded-full px-2 font-bold tabular-nums ${
-                              r.firsts > 0 ? 'border-2 border-ink bg-sun text-ink' : 'text-stone-300'
+                              r.firsts > 0
+                                ? 'border-2 border-ink bg-sun text-ink'
+                                : 'text-stone-300'
                             }`}
                           >
                             {r.firsts}
@@ -850,7 +879,9 @@ export default async function StatsPage({
                             books={finishedLast.get(r.profile.id) ?? []}
                             title={`${r.profile.display_name} finished last`}
                             className={`inline-flex h-7 min-w-7 items-center justify-center rounded-full px-2 font-bold tabular-nums ${
-                              r.lasts > 0 ? 'border-2 border-ink bg-rose-200 text-ink' : 'text-stone-300'
+                              r.lasts > 0
+                                ? 'border-2 border-ink bg-rose-200 text-ink'
+                                : 'text-stone-300'
                             }`}
                           >
                             {r.lasts}
@@ -864,7 +895,8 @@ export default async function StatsPage({
                               title={`${r.profile.display_name} finished after the due date`}
                               className="rounded-full px-2 font-bold text-stone-700 tabular-nums"
                             >
-                              {deadlines.get(r.profile.id)!.onTime}/{deadlines.get(r.profile.id)!.total}
+                              {deadlines.get(r.profile.id)!.onTime}/
+                              {deadlines.get(r.profile.id)!.total}
                             </CoverPopover>
                           ) : (
                             <span className="text-stone-300">—</span>
@@ -887,7 +919,7 @@ export default async function StatsPage({
           <div className="grid gap-6 lg:grid-cols-2">
             <Leaderboard
               title="Best picker"
-              subtitle="Average rating of the books each person picked. Hover or tap a row to see them."
+              subtitle="Average rating of the books each person picked."
               rows={pickers.map((x) => ({
                 profile: x.profile,
                 averageRating: x.averageRating,
@@ -910,7 +942,7 @@ export default async function StatsPage({
           <div className="grid gap-6 lg:grid-cols-2">
             <DeltaList
               title="Pick karma"
-              subtitle="What everyone else gives your picks, minus what you give theirs. Positive: you get more than you give."
+              subtitle="What everyone else gives your picks, minus what you give theirs."
               empty="This unlocks once people have rated each other’s picks."
               rows={karma.map((k) => ({
                 profile: k.profile,
@@ -920,7 +952,7 @@ export default async function StatsPage({
             />
             <DeltaList
               title="Self-love score"
-              subtitle="How much higher you score your own picks than everyone else does. Hover or tap a row to see them."
+              subtitle="How much higher you score your own picks than everyone else does."
               empty="This unlocks once someone has rated their own pick."
               rows={selfLovers.map((s) => ({
                 profile: s.profile,
@@ -936,10 +968,7 @@ export default async function StatsPage({
             {mapMembers.length > 1 && (
               <section className="card min-w-0 p-5 sm:p-6">
                 <h2 className="section-title">Taste map</h2>
-                <p className="text-sm text-stone-500">
-                  How many points apart each pair scores, on the books they both rated. Green is
-                  our closest pair, red the furthest apart.
-                </p>
+                <p className="text-sm text-stone-500">Points apart, on the books both rated.</p>
                 <div className="no-scrollbar mt-4 overflow-x-auto">
                   <table className="mx-auto border-separate border-spacing-1.5">
                     <thead>
@@ -947,7 +976,12 @@ export default async function StatsPage({
                         <td />
                         {mapMembers.map((m) => (
                           <th key={m.id} className="pb-1 font-normal">
-                            <Avatar name={m.display_name} url={m.avatar_url} profileId={m.id} size={9} />
+                            <Avatar
+                              name={m.display_name}
+                              url={m.avatar_url}
+                              profileId={m.id}
+                              size={9}
+                            />
                           </th>
                         ))}
                       </tr>
@@ -956,7 +990,12 @@ export default async function StatsPage({
                       {mapMembers.map((row) => (
                         <tr key={row.id}>
                           <th className="pr-1 font-normal">
-                            <Avatar name={row.display_name} url={row.avatar_url} profileId={row.id} size={9} />
+                            <Avatar
+                              name={row.display_name}
+                              url={row.avatar_url}
+                              profileId={row.id}
+                              size={9}
+                            />
                           </th>
                           {mapMembers.map((col) => {
                             const pair = row.id === col.id ? undefined : gapBetween(row.id, col.id)
@@ -969,7 +1008,9 @@ export default async function StatsPage({
                                     : undefined
                                 }
                                 className={`h-12 w-14 rounded-xl text-center text-sm font-extrabold tabular-nums ${
-                                  pair ? 'border-2 border-ink text-ink' : 'bg-stone-100 text-stone-300'
+                                  pair
+                                    ? 'border-2 border-ink text-ink'
+                                    : 'bg-stone-100 text-stone-300'
                                 }`}
                                 style={
                                   pair
@@ -995,8 +1036,7 @@ export default async function StatsPage({
               <section className="card min-w-0 p-5 sm:p-6">
                 <h2 className="section-title">Pages turned</h2>
                 <p className="text-sm text-stone-500">
-                  The books each person finished or scored. The club&apos;s {pages.toLocaleString()}{' '}
-                  pages come to {mobyDicks(pages)}.
+                  {pages.toLocaleString()} pages: {mobyDicks(pages)}.
                 </p>
                 <ol className="mt-4 space-y-3">
                   {readers.map((r, i) => (
@@ -1089,11 +1129,11 @@ export default async function StatsPage({
               {eras.length > 0 && (
                 <section className="card min-w-0 p-5 sm:p-6">
                   <h2 className="section-title">By era</h2>
-                  <p className="text-sm text-stone-500">
-                    When our books were first published
-                    {oldest ? `. Oldest: ${oldest.title} (${oldest.publish_year})` : ''}. Hover or tap
-                    a decade to see the books.
-                  </p>
+                  {oldest && (
+                    <p className="text-sm text-stone-500">
+                      Oldest: {oldest.title} ({oldest.publish_year})
+                    </p>
+                  )}
                   <ul className="mt-4 space-y-1">
                     {eras.map((era, i) => (
                       <CoverPopover
@@ -1129,7 +1169,6 @@ export default async function StatsPage({
           <div className="grid gap-6 lg:grid-cols-2">
             <section className="card p-5 sm:p-6">
               <h2 className="section-title">Genres</h2>
-              <p className="text-sm text-stone-500">Hover or tap a genre to see the books.</p>
               <ul className="mt-4 space-y-1">
                 {genres.map((g, i) => (
                   <CoverPopover
@@ -1197,50 +1236,56 @@ export default async function StatsPage({
               </p>
             ) : (
               <>
-              {mostLiked && (
-                <figure className="card mb-5 bg-sun p-5 sm:p-6">
-                  <figcaption className="eyebrow">
-                    Most-liked line · {likes.get(mostLiked.id)}{' '}
-                    {likes.get(mostLiked.id) === 1 ? 'reaction' : 'reactions'}
-                  </figcaption>
-                  <blockquote className="mt-2 font-serif text-xl leading-relaxed text-ink italic sm:text-2xl">
-                    “{mostLiked.quote_text}”
-                  </blockquote>
-                  <p className="mt-2 text-sm text-stone-700">
-                    <Link href={`/books/${mostLiked.book_id}`} className="font-bold hover:underline">
-                      {mostLiked.bookTitle}
-                    </Link>{' '}
-                    · saved by {mostLiked.authorName}
-                  </p>
-                </figure>
-              )}
-              <ul className="gap-4 sm:columns-2 lg:columns-3">
-                {quotesWithContext.map((quote) => (
-                  // The gap is padding, not margin, so each card's shadow stays with
-                  // it instead of spilling into the top of the next column.
-                  <li key={quote.id} className="break-inside-avoid pb-5">
-                    <div className="card bg-amber-50 p-4">
-                      <blockquote className="font-serif leading-relaxed text-stone-800 italic">
-                        “{quote.quote_text}”
-                      </blockquote>
-                      <p className="mt-2 text-xs text-stone-500">
-                        <Link href={`/books/${quote.book_id}`} className="font-medium hover:underline">
-                          {quote.bookTitle}
-                        </Link>
-                        {quote.page_number ? `, p. ${quote.page_number}` : ''} · saved by{' '}
-                        {quote.authorName}
-                      </p>
-                      {quoteReactions && (
-                        <ReactionBar
-                          target={{ quoteId: quote.id }}
-                          reactions={quoteReactions[quote.id] ?? []}
-                          className="mt-3"
-                        />
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
+                {mostLiked && (
+                  <figure className="card mb-5 bg-sun p-5 sm:p-6">
+                    <figcaption className="eyebrow">
+                      Most-liked line · {likes.get(mostLiked.id)}{' '}
+                      {likes.get(mostLiked.id) === 1 ? 'reaction' : 'reactions'}
+                    </figcaption>
+                    <blockquote className="mt-2 font-serif text-xl leading-relaxed text-ink italic sm:text-2xl">
+                      “{mostLiked.quote_text}”
+                    </blockquote>
+                    <p className="mt-2 text-sm text-stone-700">
+                      <Link
+                        href={`/books/${mostLiked.book_id}`}
+                        className="font-bold hover:underline"
+                      >
+                        {mostLiked.bookTitle}
+                      </Link>{' '}
+                      · saved by {mostLiked.authorName}
+                    </p>
+                  </figure>
+                )}
+                <ul className="gap-4 sm:columns-2 lg:columns-3">
+                  {quotesWithContext.map((quote) => (
+                    // The gap is padding, not margin, so each card's shadow stays with
+                    // it instead of spilling into the top of the next column.
+                    <li key={quote.id} className="break-inside-avoid pb-5">
+                      <div className="card bg-amber-50 p-4">
+                        <blockquote className="font-serif leading-relaxed text-stone-800 italic">
+                          “{quote.quote_text}”
+                        </blockquote>
+                        <p className="mt-2 text-xs text-stone-500">
+                          <Link
+                            href={`/books/${quote.book_id}`}
+                            className="font-medium hover:underline"
+                          >
+                            {quote.bookTitle}
+                          </Link>
+                          {quote.page_number ? `, p. ${quote.page_number}` : ''} · saved by{' '}
+                          {quote.authorName}
+                        </p>
+                        {quoteReactions && (
+                          <ReactionBar
+                            target={{ quoteId: quote.id }}
+                            reactions={quoteReactions[quote.id] ?? []}
+                            className="mt-3"
+                          />
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               </>
             )}
           </section>

@@ -25,24 +25,24 @@ export default async function WelcomePage() {
   const steps = [
     {
       title: 'Choose a password',
-      hint: 'So you can sign in without waiting for an email. At least 8 characters.',
+      hint: 'At least 8 characters.',
       body: <PasswordForm />,
     },
     {
       title: 'Add a picture',
-      hint: 'It sits next to your ratings and notes.',
+      hint: null,
       body: (
         <AvatarUploader userId={user.id} name={displayName} url={profile?.avatar_url ?? null} />
       ),
     },
     {
       title: 'Your name',
-      hint: 'What the rest of the club sees.',
+      hint: null,
       body: <DisplayNameForm displayName={displayName} />,
     },
     {
       title: 'A line about you',
-      hint: 'Optional: what you like to read, or anything else.',
+      hint: null,
       body: <BioForm bio={profile?.bio ?? ''} />,
     },
   ]
@@ -52,16 +52,13 @@ export default async function WelcomePage() {
       <div>
         <p className="eyebrow">Welcome to the Book Club</p>
         <h1 className="page-title mt-1">Let&apos;s set you up</h1>
-        <p className="mt-1 text-sm text-stone-500">
-          Signed in as {user.email}. Each step saves on its own, and all of it can be changed later
-          from your profile.
-        </p>
+        <p className="mt-1 text-sm text-stone-500">Signed in as {user.email}</p>
       </div>
 
       <ol className="space-y-4">
         {steps.map((step, index) => (
           <li key={step.title} className="card space-y-4 p-5 sm:p-6">
-            <div className="flex items-start gap-3">
+            <div className="flex items-center gap-3">
               <span
                 aria-hidden
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-sun font-serif font-semibold text-ink"
@@ -70,7 +67,7 @@ export default async function WelcomePage() {
               </span>
               <div>
                 <h2 className="section-title">{step.title}</h2>
-                <p className="text-sm text-stone-500">{step.hint}</p>
+                {step.hint && <p className="text-sm text-stone-500">{step.hint}</p>}
               </div>
             </div>
             {step.body}
@@ -82,7 +79,6 @@ export default async function WelcomePage() {
         <button type="submit" className="btn btn-primary">
           Done, take me to the club
         </button>
-        <p className="hint">You can install the site on your phone&apos;s Home Screen too.</p>
       </form>
     </div>
   )

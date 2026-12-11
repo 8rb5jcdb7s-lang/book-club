@@ -38,7 +38,6 @@ export function DisplayNameForm({ displayName }: { displayName: string }) {
           required
           className="input max-w-xs"
         />
-        <p className="hint">This is how you appear to the rest of the club.</p>
       </div>
       <div className="flex items-center gap-3">
         <button type="submit" disabled={pending} className="btn btn-primary">
@@ -74,7 +73,7 @@ export function BioForm({ bio }: { bio: string }) {
           placeholder="A sentence about you as a reader. Reads the last page first, etc."
           className="input resize-none"
         />
-        <p className="hint">Shown on your profile page. {160 - length} characters left.</p>
+        <p className="hint">{160 - length} characters left</p>
       </div>
       <div className="flex items-center gap-3">
         <button type="submit" disabled={pending} className="btn btn-primary">

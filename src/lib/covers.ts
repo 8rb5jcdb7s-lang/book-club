@@ -83,12 +83,98 @@ export function appleSearch(title: string, author: string | null): Promise<Apple
 
 // A publisher's edition of an out-of-copyright book costs a few dollars; the
 // reprints with a made-up or plain-text cover are free or nearly so.
+// Editions re-jacketed with the film poster or a streaming-service badge.
+// Publishers say so in the edition's name, or at the top of its blurb ("NOW A
+// MAJOR MOTION PICTURE"); either is reason enough to look for another jacket.
+const TIE_IN_NAME = /\btie[- ]in\b|\b(movie|film|tv|television|netflix|hbo) (edition|cover)\b/i
+const TIE_IN_BLURB = new RegExp(
+  [
+    '\\b(now|soon to be|coming soon as|basis (for|of)|inspiration for|adapted (into|as|for)) (an?|the)\\b[^.!]{0,80}?\\b(motion picture|movie|film|series|show|miniseries|drama)\\b',
+    '\\btie[- ]in\\b',
+    '\\b(netflix|hbo|hulu|apple tv\\+?|prime video|amazon prime|disney\\+?|peacock|paramount\\+?|showtime|starz|bbc|amc|fx) (original|series|film|movie|limited|show|drama|adaptation)',
+  ].join('|'),
+  'i'
+)
+
+// Apple names the artwork file after the edition's ISBN, whose first digits
+// say where it was published: 978-0 and 978-1 are the English-language ones.
+const FOREIGN_ISBN = /\/97[89](?![01])\d{10}[^/]*\.(jpg|png)\//i
+
+/** Whether an Apple Books edition was published in another language. */
+export function isForeignEdition(result: AppleResult): boolean {
+  return FOREIGN_ISBN.test(result.artworkUrl100 ?? '')
+}
+
+// Book jackets are about two-thirds as wide as they are tall. Squarer or
+// narrower pictures (audiobook art, a scan with its margins) sit oddly in a
+// row of covers.
+export const COVER_RATIO = { min: 0.6, max: 0.72 }
+
+export function isCoverShaped(width: number, height: number): boolean {
+  if (!width || !height) return false
+  const ratio = width / height
+  return ratio >= COVER_RATIO.min && ratio <= COVER_RATIO.max
+}
+
+/** Width and height of a JPEG or PNG from its first bytes, or null. */
+export function imageSize(bytes: Uint8Array): { width: number; height: number } | null {
+  const u16 = (i: number) => (bytes[i] << 8) | bytes[i + 1]
+  // PNG: fixed header, then IHDR with the two sizes.
+  if (bytes.length > 24 && bytes[0] === 0x89 && bytes[1] === 0x50) {
+    return { width: (u16(16) << 16) | u16(18), height: (u16(20) << 16) | u16(22) }
+  }
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null
+  // JPEG: walk the segments to the frame header.
+  let i = 2
+  while (i + 9 < bytes.length) {
+    if (bytes[i] !== 0xff) return null
+    const marker = bytes[i + 1]
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { width: u16(i + 7), height: u16(i + 5) }
+    }
+    i += 2 + u16(i + 2)
+  }
+  return null
+}
+
+/** Whether the picture at this address has a book jacket's proportions; null if unknown. */
+async function coverShaped(url: string): Promise<boolean | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(4000) })
+    if (!res.ok) return null
+    const size = imageSize(new Uint8Array(await res.arrayBuffer()))
+    return size ? isCoverShaped(size.width, size.height) : null
+  } catch {
+    return null
+  }
+}
+
+/** The first few candidates' best: sure, and shaped like a book jacket. */
+async function firstWellShaped(covers: RankedCover[]): Promise<RankedCover | null> {
+  const sure = covers.filter((cover) => cover.sure).slice(0, 4)
+  for (const cover of sure) {
+    // The small version is quick to fetch and has the same proportions.
+    if ((await coverShaped(cover.thumb)) !== false) return cover
+  }
+  return sure[0] ?? null
+}
+
+/** Whether an Apple Books edition is dressed as the film or TV adaptation. */
+export function isTieIn(result: AppleResult): boolean {
+  return (
+    TIE_IN_NAME.test(result.trackName ?? '') ||
+    TIE_IN_BLURB.test((result.description ?? '').replace(/<[^>]+>/g, ' '))
+  )
+}
+
 const PUBLISHER_PRICE = 3.99
 const ENOUGH_RATINGS = 5
 
 type RankedCover = CoverOption & {
   /** False when it may well be a reprint with a generic cover. */
   sure: boolean
+  /** The film or TV adaptation's jacket, or a foreign edition: never chosen automatically. */
+  tieIn: boolean
 }
 
 /**
@@ -127,9 +213,13 @@ export function rankAppleCovers(
   const ranked = fits.map(({ result, titleExact }, order) => {
     const ratings = result.userRatingCount ?? 0
     const price = result.price ?? 0
-    const sure = reprinted
-      ? price >= PUBLISHER_PRICE && ratings >= ENOUGH_RATINGS
-      : price > 0 || ratings >= ENOUGH_RATINGS
+    // Never chosen automatically: the adaptation's jacket, or another language's.
+    const tieIn = isTieIn(result) || isForeignEdition(result)
+    const sure =
+      !tieIn &&
+      (reprinted
+        ? price >= PUBLISHER_PRICE && ratings >= ENOUGH_RATINGS
+        : price > 0 || ratings >= ENOUGH_RATINGS)
     return {
       order,
       titleExact,
@@ -140,6 +230,7 @@ export function rankAppleCovers(
         source: 'Apple Books' as const,
         label: `${result.trackName}${result.artistName ? ` — ${result.artistName}` : ''}`,
         sure,
+        tieIn,
       },
     }
   })
@@ -197,7 +288,7 @@ async function searchOpenLibrary(title: string, author: string | null): Promise<
     }
   }
 
-  return [...new Set(ids)].slice(0, 9).map(openLibraryCover)
+  return [...new Set(ids)].slice(0, 14).map(openLibraryCover)
 }
 
 /** Every cover we can find for a book, best candidates first. */
@@ -210,7 +301,7 @@ export async function searchCovers(title: string, author: string | null): Promis
   ])
 
   const seen = new Set<string>()
-  return [...apple.slice(0, 6), ...openLibrary].filter((option) => {
+  return [...apple.slice(0, 10), ...openLibrary].filter((option) => {
     if (seen.has(option.url)) return false
     seen.add(option.url)
     return true
@@ -232,7 +323,8 @@ export async function lookUpCover(title: string, author: string | null): Promise
     5000,
     searchApple(main, author).catch(() => [])
   )
-  if (apple?.[0]?.sure) return apple[0].url
+  const chosen = apple ? await firstWellShaped(apple) : null
+  if (chosen) return chosen.url
 
   const params = new URLSearchParams({
     title: main,
@@ -250,7 +342,9 @@ export async function lookUpCover(title: string, author: string | null): Promise
   )
   const id = docs?.find((doc) => doc.cover_i)?.cover_i
   // An Apple edition we were unsure of still beats no cover at all.
-  return id ? `https://covers.openlibrary.org/b/id/${id}-L.jpg` : (apple?.[0]?.url ?? null)
+  return id
+    ? `https://covers.openlibrary.org/b/id/${id}-L.jpg`
+    : (apple?.find((cover) => !cover.tieIn)?.url ?? null)
 }
 
 /**
@@ -264,7 +358,8 @@ export async function bestCover(
   fallback: string | null = null
 ): Promise<string | null> {
   const apple = await searchApple(title, author).catch(() => [])
-  return apple[0]?.sure ? apple[0].url : (fallback ?? apple[0]?.url ?? null)
+  const chosen = await firstWellShaped(apple)
+  return chosen?.url ?? fallback ?? apple.find((cover) => !cover.tieIn)?.url ?? null
 }
 
 /**

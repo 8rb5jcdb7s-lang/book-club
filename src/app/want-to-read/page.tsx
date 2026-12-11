@@ -61,11 +61,14 @@ export default async function WantToReadPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="page-title">Want to Read</h1>
-        <p className="mt-1 text-sm text-stone-500">
-          Ideas for future picks. Anyone can add to the list
-          {votingOn ? ', and a thumbs-up moves a book towards the front.' : '.'}
-        </p>
+        <h1 className="page-title">
+          Want to Read
+          {books.length > 0 && (
+            <span className="title-count" aria-label={`${books.length} books`}>
+              {books.length}
+            </span>
+          )}
+        </h1>
       </div>
 
       <WantToReadAddForm />

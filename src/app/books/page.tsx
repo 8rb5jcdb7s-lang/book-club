@@ -23,9 +23,7 @@ export default async function BooksPage() {
       .select('*, picker:profiles!picked_by(display_name, avatar_url)')
       .eq('status', 'finished')
       .order('date_finished', { ascending: false, nullsFirst: false }),
-    supabase
-      .from('ratings_notes')
-      .select('*, profile:profiles!user_id(display_name)'),
+    supabase.from('ratings_notes').select('*, profile:profiles!user_id(display_name)'),
     getSessionUser(supabase),
   ])
 
@@ -73,12 +71,14 @@ export default async function BooksPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="page-title">History</h1>
-          <p className="mt-1 text-sm text-stone-500">
-            {rows.length === 0
-              ? 'Every book the club finishes ends up here.'
-              : `${rows.length} ${rows.length === 1 ? 'book' : 'books'} finished so far.`}
-          </p>
+          <h1 className="page-title">
+            History
+            {rows.length > 0 && (
+              <span className="title-count" aria-label={`${rows.length} books finished`}>
+                {rows.length}
+              </span>
+            )}
+          </h1>
         </div>
         <Link href="/books/new?status=finished" className="btn btn-primary">
           Add a book

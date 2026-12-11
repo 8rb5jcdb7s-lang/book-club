@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { searchCovers, type CoverOption } from '@/lib/covers'
+import { useEffect, useState } from 'react'
+import { isCoverShaped, searchCovers, type CoverOption } from '@/lib/covers'
 
 /** Lets the member pick from every cover we can find for the book. */
 export default function CoverPicker({
@@ -9,14 +9,20 @@ export default function CoverPicker({
   author,
   value,
   onChange,
+  autoLoad = false,
 }: {
   title: string
   author: string
   value: string
   onChange: (url: string) => void
+  /** Look for covers straight away, without waiting for the button. */
+  autoLoad?: boolean
 }) {
   const [options, setOptions] = useState<CoverOption[] | null>(null)
-  const [status, setStatus] = useState<'idle' | 'loading' | 'error'>('idle')
+  // Pictures that turned out not to be shaped like a book jacket (or failed to load).
+  const [misshapen, setMisshapen] = useState<Set<string>>(new Set())
+  const hide = (url: string) => setMisshapen((seen) => new Set(seen).add(url))
+  const [status, setStatus] = useState<'idle' | 'loading' | 'error'>(autoLoad ? 'loading' : 'idle')
 
   async function load() {
     if (!title.trim()) return
@@ -29,6 +35,25 @@ export default function CoverPicker({
     }
   }
 
+  // Opened ready to choose from: look straight away.
+  useEffect(() => {
+    if (!autoLoad || !title.trim()) return
+    let live = true
+    searchCovers(title, author || null).then(
+      (found) => {
+        if (!live) return
+        setOptions(found)
+        setStatus('idle')
+      },
+      () => live && setStatus('error')
+    )
+    return () => {
+      live = false
+    }
+    // Once, when the picker opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
@@ -38,11 +63,7 @@ export default function CoverPicker({
           disabled={status === 'loading' || !title.trim()}
           className="btn btn-secondary btn-sm"
         >
-          {status === 'loading'
-            ? 'Finding covers…'
-            : options
-              ? 'Search again'
-              : 'Choose a cover'}
+          {status === 'loading' ? 'Finding covers…' : options ? 'Search again' : 'Choose a cover'}
         </button>
         {value && (
           <button type="button" onClick={() => onChange('')} className="btn btn-ghost btn-sm">
@@ -53,7 +74,9 @@ export default function CoverPicker({
       </div>
 
       {status === 'error' && (
-        <p className="mt-2 text-xs text-red-600">Couldn&apos;t reach the cover sources. Try again.</p>
+        <p className="mt-2 text-xs text-red-600">
+          Couldn&apos;t reach the cover sources. Try again.
+        </p>
       )}
 
       {options && options.length === 0 && (
@@ -64,10 +87,10 @@ export default function CoverPicker({
 
       {options && options.length > 0 && (
         <>
-          <p className="hint mt-3">Tap the one you like. Apple Books covers are the sharpest.</p>
-          <ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-5">
+          <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
             {options.map((option) => {
               const selected = option.url === value
+              if (misshapen.has(option.url) && !selected) return null
               return (
                 <li key={option.url}>
                   <button
@@ -85,7 +108,11 @@ export default function CoverPicker({
                     <img
                       src={option.thumb}
                       alt={option.label}
-                      loading="lazy"
+                      onLoad={(e) => {
+                        const img = e.currentTarget
+                        if (!isCoverShaped(img.naturalWidth, img.naturalHeight)) hide(option.url)
+                      }}
+                      onError={() => hide(option.url)}
                       className="aspect-[2/3] w-full object-cover"
                     />
                   </button>

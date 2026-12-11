@@ -276,7 +276,6 @@ export default function BookForm({
                 onChange={(e) => setTargetFinishDate(e.target.value)}
                 className="input"
               />
-              <p className="hint">Sets the countdown and the page you should be on each day.</p>
             </div>
           </>
         )}

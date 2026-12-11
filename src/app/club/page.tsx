@@ -170,11 +170,12 @@ export default async function ClubPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-8">
       <div>
-        <h1 className="page-title">The club</h1>
-        <p className="mt-1 text-sm text-stone-500">
-          {members.length} {members.length === 1 ? 'reader' : 'readers'}. Tap anyone to see what
-          they’re reading, in the club and out of it.
-        </p>
+        <h1 className="page-title">
+          The club
+          <span className="title-count" aria-label={`${members.length} readers`}>
+            {members.length}
+          </span>
+        </h1>
       </div>
 
       <ul className="grid gap-4 sm:grid-cols-2">

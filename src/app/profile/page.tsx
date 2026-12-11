@@ -204,12 +204,7 @@ export default async function ProfilePage({
       {tab === 'settings' && (
         <>
           <section className="card space-y-3 p-5 sm:p-6">
-            <div>
-              <h2 className="section-title">Notifications</h2>
-              <p className="text-sm text-stone-500">
-                Club updates on your lock screen, from the Book Club app on your Home Screen.
-              </p>
-            </div>
+            <h2 className="section-title">Notifications</h2>
             <PushSettings
               publicKey={pushPublicKey()}
               muted={mutedKinds(profile?.push_muted)}
@@ -271,12 +266,7 @@ export default async function ProfilePage({
           </section>
 
           <section className="card space-y-3 p-5 sm:p-6">
-            <div>
-              <h2 className="section-title">Password</h2>
-              <p className="text-sm text-stone-500">
-                Set or change your password. You can always sign in with an emailed link instead.
-              </p>
-            </div>
+            <h2 className="section-title">Password</h2>
             <PasswordForm />
           </section>
 

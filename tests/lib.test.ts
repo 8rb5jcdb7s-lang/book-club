@@ -455,3 +455,86 @@ test('someone trying the club out is left out of the picking order', async () =>
     ['a', 'b']
   )
 })
+
+test('a film or TV tie-in jacket is never the automatic choice', async () => {
+  const { rankAppleCovers, isTieIn } = await import('../src/lib/covers.ts')
+  const edition = (
+    name: string,
+    userRatingCount: number,
+    description = '',
+    trackName = 'Slow Horses'
+  ) => ({
+    trackName,
+    artistName: 'Mick Herron',
+    artworkUrl100: `https://is1-ssl.mzstatic.com/image/thumb/${name}/100x100bb.jpg`,
+    price: 9.99,
+    userRatingCount,
+    description,
+  })
+  assert.equal(isTieIn(edition('a', 1, 'Now an Apple TV+ series starring Gary Oldman.')), true)
+  assert.equal(
+    isTieIn(edition('a', 1, '<b>NOW A MAJOR MOTION PICTURE</b><br />A lone astronaut.')),
+    true
+  )
+  assert.equal(isTieIn(edition('a', 1, '', 'Slow Horses (TV Tie-in)')), true)
+  assert.equal(isTieIn(edition('a', 1, 'A band of failed spies. Now, a new case arrives.')), false)
+
+  const ranked = rankAppleCovers(
+    [
+      edition('badge', 5000, 'Now an Apple TV+ series starring Gary Oldman.'),
+      edition('plain', 12, 'A band of failed spies.'),
+    ],
+    'Slow Horses',
+    'Mick Herron'
+  )
+  assert.match(ranked[0].url, /plain/)
+  assert.equal(ranked.find((c) => /badge/.test(c.url))?.sure, false)
+})
+
+test('foreign editions and odd-shaped pictures are not the automatic cover', async () => {
+  const { isForeignEdition, isCoverShaped, imageSize, rankAppleCovers } =
+    await import('../src/lib/covers.ts')
+  const art = (file: string) => ({
+    artworkUrl100: `https://is1-ssl.mzstatic.com/image/thumb/Publication1/v4/aa/bb/cc/${file}/100x100bb.jpg`,
+  })
+  assert.equal(isForeignEdition(art('9783641265434.jpg')), true) // German
+  assert.equal(isForeignEdition(art('9788852089893.jpg')), true) // Italian
+  assert.equal(isForeignEdition(art('9780316248679.jpg')), false)
+  assert.equal(isForeignEdition(art('9781400044832.d.jpg')), false)
+  assert.equal(isForeignEdition(art('mzi.sxnwsgcc.jpg')), false)
+
+  assert.equal(isCoverShaped(400, 600), true)
+  assert.equal(isCoverShaped(375, 600), true)
+  assert.equal(isCoverShaped(600, 600), false) // audiobook art
+  assert.equal(isCoverShaped(335, 600), false) // too narrow
+  assert.equal(isCoverShaped(464, 600), false)
+
+  // A minimal JPEG: start marker, an APP0 segment, then a 600-high, 400-wide frame.
+  const jpeg = new Uint8Array([
+    0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x02, 0x58, 0x01,
+    0x90, 0x03, 0x00, 0x00, 0x00,
+  ])
+  assert.deepEqual(imageSize(jpeg), { width: 400, height: 600 })
+
+  const ranked = rankAppleCovers(
+    [
+      {
+        ...art('9788852089893.jpg'),
+        trackName: 'Good Omens',
+        artistName: 'Terry Pratchett',
+        price: 9.99,
+        userRatingCount: 900,
+      },
+      {
+        ...art('9780060853983.jpg'),
+        trackName: 'Good Omens',
+        artistName: 'Terry Pratchett',
+        price: 9.99,
+        userRatingCount: 40,
+      },
+    ],
+    'Good Omens',
+    'Terry Pratchett'
+  )
+  assert.match(ranked[0].url, /9780060853983/)
+})

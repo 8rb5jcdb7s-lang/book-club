@@ -119,6 +119,25 @@ export async function deletePersonalBook(id: string): Promise<Result> {
   return undefined
 }
 
+// Covers come from the picker, which only offers these sources.
+const COVER_SOURCE = /^https:\/\/([a-z0-9-]+\.mzstatic\.com|covers\.openlibrary\.org)\//i
+
+/** The member's own choice of cover for one of their personal books. */
+export async function setPersonalCover(id: string, url: string): Promise<Result> {
+  const { supabase, user } = await signedIn()
+  if (!user) return { error: 'Sign in first.' }
+  if (url && !COVER_SOURCE.test(url)) return { error: 'Pick a cover from the list.' }
+  const { error } = await supabase
+    .from('personal_books')
+    .update({ cover_url: url || null, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('user_id', user.id)
+  if (error) return { error: friendly(error) }
+
+  revalidatePath('/members', 'layout')
+  return undefined
+}
+
 /**
  * Brings in one batch of books from a Goodreads export. A book that was
  * imported before is updated rather than added twice, so re-uploading a

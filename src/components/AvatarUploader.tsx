@@ -125,9 +125,7 @@ export default function AvatarUploader({
           <p role="alert" className="text-xs text-red-600">
             {error}
           </p>
-        ) : (
-          <p className="hint mt-0">Any photo works — it&apos;s cropped to a square for you.</p>
-        )}
+        ) : null}
       </div>
     </div>
   )

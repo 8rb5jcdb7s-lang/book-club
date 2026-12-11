@@ -73,7 +73,6 @@ export default function LoginForm({ initialError }: { initialError?: string }) {
       >
         Email me a sign-in link
       </button>
-      <p className="hint text-center">No password needed — just enter your email above.</p>
     </form>
   )
 }

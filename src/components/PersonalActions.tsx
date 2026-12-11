@@ -4,7 +4,13 @@ import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import BookSearch from '@/components/BookSearch'
 import PersonalFieldsForm from '@/components/PersonalFieldsForm'
-import { deletePersonalBook, rematchPersonalBook, savePersonalBook } from '@/lib/actions/personals'
+import CoverPicker from '@/components/CoverPicker'
+import {
+  deletePersonalBook,
+  rematchPersonalBook,
+  savePersonalBook,
+  setPersonalCover,
+} from '@/lib/actions/personals'
 import type { BookMatch } from '@/lib/bookApi'
 import { confirmDialog } from '@/lib/confirm'
 import type { PersonalBook, PersonalBookFields } from '@/lib/personals'
@@ -27,12 +33,14 @@ export default function PersonalActions({
   const router = useRouter()
   const [fields, setFields] = useState<PersonalBookFields | null>(null)
   const [search, setSearch] = useState<string | null>(null)
+  const [covers, setCovers] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
 
   function openEdit() {
     setError(null)
     setSearch(null)
+    setCovers(false)
     setFields({
       status: book.status,
       rating: book.rating,
@@ -44,6 +52,7 @@ export default function PersonalActions({
   function openSearch() {
     setError(null)
     setFields(null)
+    setCovers(false)
     setSearch(book.title)
     requestAnimationFrame(() => document.getElementById('page-rematch')?.focus())
   }
@@ -59,6 +68,26 @@ export default function PersonalActions({
       }
       toast('Saved')
       setFields(null)
+      router.refresh()
+    })
+  }
+
+  function openCovers() {
+    setError(null)
+    setFields(null)
+    setSearch(null)
+    setCovers(true)
+  }
+
+  function chooseCover(url: string) {
+    setError(null)
+    startTransition(async () => {
+      const result = await setPersonalCover(book.id, url)
+      if (result?.error) {
+        setError(result.error)
+        return
+      }
+      toast(url ? 'Cover changed' : 'Cover removed')
       router.refresh()
     })
   }
@@ -118,7 +147,15 @@ export default function PersonalActions({
           aria-expanded={search !== null}
           className={`btn ${search !== null ? 'bg-sun' : needsMatch ? 'btn-primary' : 'btn-secondary'}`}
         >
-          {needsMatch ? 'Fix match' : 'Wrong book or cover?'}
+          {needsMatch ? 'Fix match' : 'Wrong book?'}
+        </button>
+        <button
+          type="button"
+          onClick={() => (covers ? setCovers(false) : openCovers())}
+          aria-expanded={covers}
+          className={`btn ${covers ? 'bg-sun' : 'btn-secondary'}`}
+        >
+          Change cover
         </button>
       </div>
 
@@ -163,6 +200,23 @@ export default function PersonalActions({
             </button>
           </div>
         </form>
+      )}
+
+      {covers && (
+        <div className="panel p-4">
+          <CoverPicker
+            title={book.title}
+            author={book.author ?? ''}
+            value={book.cover_url ?? ''}
+            onChange={chooseCover}
+            autoLoad
+          />
+          {error && (
+            <p role="alert" className="mt-2 text-sm text-red-600">
+              {error}
+            </p>
+          )}
+        </div>
       )}
 
       {search !== null && (

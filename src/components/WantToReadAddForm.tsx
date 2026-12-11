@@ -75,12 +75,7 @@ export default function WantToReadAddForm() {
         >
           {message.text}
         </p>
-      ) : (
-        <p className="hint">
-          Pick the right book from the matches and its cover, author and synopsis are filled in. Add
-          the author’s name to narrow it down.
-        </p>
-      )}
+      ) : null}
     </div>
   )
 }
