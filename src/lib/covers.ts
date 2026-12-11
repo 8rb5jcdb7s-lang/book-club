@@ -295,28 +295,49 @@ async function searchOpenLibrary(title: string, author: string | null): Promise<
   return [...new Set(ids)].slice(0, 14).map(openLibraryCover)
 }
 
-/** Every cover we can find for a book, best candidates first. */
-export async function searchCovers(title: string, author: string | null): Promise<CoverOption[]> {
-  if (!title.trim()) return []
-
-  const [apple, openLibrary] = await Promise.all([
-    searchApple(title, author).catch(() => []),
-    searchOpenLibrary(title, author).catch(() => []),
-  ])
-
-  const seen = new Set<string>()
-  // English editions first; other languages last, for the picker to hold back.
-  const ours = apple.filter((cover) => !cover.foreign).slice(0, 10)
-  const theirs = apple.filter((cover) => cover.foreign).slice(0, 6)
-  return [...ours, ...openLibrary, ...theirs].filter((option) => {
-    if (seen.has(option.url)) return false
-    seen.add(option.url)
-    return true
-  })
-}
-
 const within = <T>(ms: number, work: Promise<T>): Promise<T | null> =>
   Promise.race([work, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))])
+
+/**
+ * Every cover we can find for a book, best candidates first. Apple answers in
+ * a fraction of the time Open Library takes, so `onEarly` is handed Apple's
+ * covers the moment they arrive, and the full list follows.
+ */
+export async function searchCovers(
+  title: string,
+  author: string | null,
+  onEarly?: (covers: CoverOption[]) => void
+): Promise<CoverOption[]> {
+  if (!title.trim()) return []
+
+  // English editions first; other languages last, for the picker to hold back.
+  const arrange = (apple: RankedCover[], openLibrary: CoverOption[]) => {
+    const seen = new Set<string>()
+    const ours = apple.filter((cover) => !cover.foreign).slice(0, 10)
+    const theirs = apple.filter((cover) => cover.foreign).slice(0, 6)
+    return [...ours, ...openLibrary, ...theirs].filter((option) => {
+      if (seen.has(option.url)) return false
+      seen.add(option.url)
+      return true
+    })
+  }
+
+  let complete = false
+  const appleSearch = searchApple(title, author)
+    .catch(() => [] as RankedCover[])
+    .then((apple) => {
+      if (!complete && apple.length > 0) onEarly?.(arrange(apple, []))
+      return apple
+    })
+  // Open Library on a slow day isn't worth holding everything up for.
+  const openLibrarySearch = within(
+    8000,
+    searchOpenLibrary(title, author).catch(() => [] as CoverOption[])
+  )
+  const [apple, openLibrary] = await Promise.all([appleSearch, openLibrarySearch])
+  complete = true
+  return arrange(apple, openLibrary ?? [])
+}
 
 /**
  * A cover for a book that arrives as just a title and author (a Goodreads

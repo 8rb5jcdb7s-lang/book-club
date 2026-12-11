@@ -30,7 +30,8 @@ export default function CoverPicker({
     if (!title.trim()) return
     setStatus('loading')
     try {
-      setOptions(await searchCovers(title, author || null))
+      // Apple's covers show at once; Open Library's join them when it answers.
+      setOptions(await searchCovers(title, author || null, setOptions))
       setStatus('idle')
     } catch {
       setStatus('error')
@@ -41,7 +42,7 @@ export default function CoverPicker({
   useEffect(() => {
     if (!autoLoad || !title.trim()) return
     let live = true
-    searchCovers(title, author || null).then(
+    searchCovers(title, author || null, (early) => live && setOptions(early)).then(
       (found) => {
         if (!live) return
         setOptions(found)
