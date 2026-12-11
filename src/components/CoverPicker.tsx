@@ -57,6 +57,11 @@ export default function CoverPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Covers on offer other than the one the book already has.
+  const others = (options ?? []).filter(
+    (o) => o.url !== value && !misshapen.has(o.url) && (otherLanguages || !o.foreign)
+  ).length
+
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
@@ -85,12 +90,6 @@ export default function CoverPicker({
       {status === 'error' && (
         <p className="mt-2 text-xs text-red-600">
           Couldn&apos;t reach the cover sources. Try again.
-        </p>
-      )}
-
-      {options && options.length === 0 && (
-        <p className="mt-2 text-xs text-stone-500">
-          No covers found. Check the title and author, or paste an image address below.
         </p>
       )}
 
@@ -143,6 +142,24 @@ export default function CoverPicker({
             </button>
           )}
         </>
+      )}
+
+      {status === 'loading' && (
+        <p role="status" className="mt-3 flex items-center gap-2 text-xs font-bold text-stone-500">
+          <span
+            aria-hidden="true"
+            className="h-4 w-4 animate-spin rounded-full border-2 border-stone-300 border-t-ink motion-reduce:animate-none"
+          />
+          {options && options.length > 0 ? 'Looking for more covers…' : 'Looking for covers…'}
+        </p>
+      )}
+
+      {status === 'idle' && options && others === 0 && (
+        <p role="status" className="mt-3 text-xs font-bold text-stone-500">
+          {value
+            ? 'No other covers found for this book.'
+            : 'No covers found. Check the title and author.'}
+        </p>
       )}
     </div>
   )
