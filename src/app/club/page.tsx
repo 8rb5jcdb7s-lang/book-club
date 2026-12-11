@@ -75,7 +75,7 @@ export default async function ClubPage() {
   const allFinishes = (finishes as BookFinish[] | null) ?? []
   const allPersonals = withoutClubReads((personals as PersonalBook[] | null) ?? [], allBooks)
 
-  const cards = members.map((member) => {
+  const everyone = members.map((member) => {
     const mine = allPersonals.filter((p) => p.user_id === member.id)
     const read = mine
       .filter((p) => p.status === 'read')
@@ -108,6 +108,22 @@ export default async function ClubPage() {
       }).filter((badge) => badge.earned),
     }
   })
+
+  // The fullest profiles lead: regular members before anyone trying the club
+  // out, then whoever has the most to look at.
+  const fullness = (card: (typeof everyone)[number]) =>
+    card.clubCount * 2 +
+    card.personalCount +
+    card.reading.length +
+    card.badges.length * 2 +
+    (card.member.avatar_url ? 5 : 0) +
+    (card.member.bio ? 5 : 0)
+  const cards = [...everyone].sort(
+    (a, b) =>
+      Number(b.member.in_pick_rotation !== false) - Number(a.member.in_pick_rotation !== false) ||
+      fullness(b) - fullness(a) ||
+      a.member.display_name.localeCompare(b.member.display_name)
+  )
 
   // The feed: personal books finished or started, and club books finished.
   const memberById = new Map(members.map((m) => [m.id, m]))
