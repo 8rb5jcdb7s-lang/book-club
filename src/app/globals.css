@@ -374,13 +374,25 @@ html {
   70% { transform: translateY(calc(var(--cover-hop, 8px) * -0.4)) scale(1.01); }
   100% { transform: translateY(0) scale(1); }
 }
-:is(a, button:enabled, a *, button:enabled *):is(
-    :has(> .book-cover:hover),
-    :has(> .book-cover ~ .absolute:not([role='tooltip'], .pointer-events-none):hover)
-  )
-  > :is(.book-cover > span, .absolute:not([role='tooltip'], .pointer-events-none)),
-:is(a, button:enabled) .book-cover:hover > span {
-  animation: cover-bounce var(--cover-hop-time, 0.7s) cubic-bezier(0.3, 0.6, 0.4, 1);
+/* Only where there is a pointer to hover with. On a touch screen "hover"
+   sticks after a tap, so covers there just dip under the finger instead. */
+@media (hover: hover) and (pointer: fine) {
+  :is(a, button:enabled, a *, button:enabled *):is(
+      :has(> .book-cover:hover),
+      :has(> .book-cover ~ .absolute:not([role='tooltip'], .pointer-events-none):hover)
+    )
+    > :is(.book-cover > span, .absolute:not([role='tooltip'], .pointer-events-none)),
+  :is(a, button:enabled) .book-cover:hover > span {
+    animation: cover-bounce var(--cover-hop-time, 0.7s) cubic-bezier(0.3, 0.6, 0.4, 1);
+  }
+}
+@media (hover: none), (pointer: coarse) {
+  :is(a, button:enabled) .book-cover > span {
+    transition: transform 120ms ease-out;
+  }
+  :is(a, button:enabled):active .book-cover > span {
+    transform: scale(0.95);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .book-cover > span,
