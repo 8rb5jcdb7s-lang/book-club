@@ -1,3 +1,4 @@
+import BackLink from '@/components/BackLink'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -216,6 +217,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
+      <BackLink href="/club">The club</BackLink>
       {/* Who they are */}
       <section className="card overflow-hidden">
         <div className="h-20 border-b-2 border-ink bg-sun sm:h-24" />

@@ -1,5 +1,5 @@
+import BackLink from '@/components/BackLink'
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import PersonalBookEditor from '@/components/PersonalBookEditor'
 import type { PersonalBook } from '@/lib/personals'
@@ -30,12 +30,7 @@ export default async function EditPersonalBookPage({
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
-        <Link
-          href={`/personals/${book.id}`}
-          className="text-sm text-stone-500 hover:text-stone-900"
-        >
-          ← Back to book
-        </Link>
+        <BackLink href={`/personals/${book.id}`}>Back to book</BackLink>
         <h1 className="page-title mt-1">Edit book</h1>
       </div>
       <PersonalBookEditor book={book as PersonalBook} />

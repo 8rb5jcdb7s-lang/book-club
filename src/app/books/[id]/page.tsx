@@ -1,3 +1,4 @@
+import BackLink from '@/components/BackLink'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
@@ -257,143 +258,154 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
     </div>
   )
 
+  // The way back to the list this book lives on.
+  const home =
+    book.status === 'finished'
+      ? { href: '/books', label: 'History' }
+      : book.status === 'queued'
+        ? { href: '/want-to-read', label: 'Want to Read' }
+        : { href: '/', label: 'Home' }
+
   return (
-    <div className="space-y-10 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start lg:gap-x-8 lg:gap-y-10 lg:space-y-0">
-      <div className="card flex flex-col gap-6 p-5 sm:flex-row sm:p-6 lg:contents">
-        {/* Wide screens: the cover, ratings and buttons stay put while the rest scrolls. */}
-        <div className="mx-auto w-40 shrink-0 self-start sm:mx-0 sm:w-44 lg:sticky lg:top-24 lg:col-start-1 lg:row-span-4 lg:row-start-1 lg:w-auto lg:space-y-5">
-          <BookCover
-            coverUrl={book.cover_url}
-            title={book.title}
-            author={book.author}
-            className="aspect-[2/3] w-full"
-            size="lg"
-            transitionName={`cover-${book.id}`}
-          />
-          <div className="hidden space-y-4 lg:block">
-            {everyone}
-            {actions}
-          </div>
-        </div>
-        <div className="min-w-0 flex-1 space-y-4 lg:col-start-2 lg:rounded-3xl lg:border-2 lg:border-ink lg:bg-white lg:p-6 lg:shadow-[0_5px_0_0_var(--color-ink)]">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <span className={`chip ${status.className}`}>{status.label}</span>
-              <h1 className="mt-2 text-3xl leading-tight font-semibold text-stone-900 sm:text-4xl">
-                {book.title}
-              </h1>
-              {book.author && <p className="mt-1 text-lg text-stone-600">by {book.author}</p>}
-            </div>
-            {averageRating !== null && (
-              <div className="flex flex-col items-center gap-1">
-                <ScoreBadge
-                  rating={averageRating}
-                  size="lg"
-                  breakdown={rated.map((rn) => ({
-                    name: rn.profile?.display_name ?? 'Unknown',
-                    rating: rn.rating as number,
-                  }))}
-                />
-                <span className="text-center text-xs text-stone-500">
-                  avg of {rated.length} {rated.length === 1 ? 'rating' : 'ratings'}
-                  {dnfCount > 0 && <span className="block">{dnfCount} did not finish</span>}
-                </span>
-              </div>
-            )}
-          </div>
-
-          {facts.length > 0 && (
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
-              {facts.map((fact) => (
-                <div key={fact.label}>
-                  <dt className="text-xs font-medium tracking-wide text-stone-400 uppercase">
-                    {fact.label}
-                  </dt>
-                  <dd className="mt-0.5 font-medium text-stone-800">{fact.value}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-
-          <div className="lg:hidden">{everyone}</div>
-
-          {synopsis && <Synopsis text={synopsis} />}
-
-          <div className="lg:hidden">{actions}</div>
-        </div>
-      </div>
-
-      <div className="grid gap-8 lg:col-start-2 xl:grid-cols-2">
-        <section id="rate" className="scroll-mt-24">
-          <h2 className="section-title mb-3">Your rating &amp; notes</h2>
-          {book.status === 'reading' && (
-            <p className="mb-3 text-sm text-stone-600">
-              Finished early? Rate it and write your thoughts while it&apos;s fresh. Everything
-              stays with the book when it moves to History, and you can change it any time.
-            </p>
-          )}
-          {book.status === 'finished' && user && (
-            <FinishLogger
-              bookId={book.id}
-              finishedOn={(() => {
-                const mine = (finishes ?? []).find((f) => f.user_id === user.id)
-                return mine ? todayStr(new Date(mine.finished_at)) : null
-              })()}
-              today={todayStr()}
-              earliest={book.date_started}
+    <div className="space-y-4">
+      <BackLink href={home.href}>{home.label}</BackLink>
+      <div className="space-y-10 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start lg:gap-x-8 lg:gap-y-10 lg:space-y-0">
+        <div className="card flex flex-col gap-6 p-5 sm:flex-row sm:p-6 lg:contents">
+          {/* Wide screens: the cover, ratings and buttons stay put while the rest scrolls. */}
+          <div className="mx-auto w-40 shrink-0 self-start sm:mx-0 sm:w-44 lg:sticky lg:top-24 lg:col-start-1 lg:row-span-4 lg:row-start-1 lg:w-auto lg:space-y-5">
+            <BookCover
+              coverUrl={book.cover_url}
+              title={book.title}
+              author={book.author}
+              className="aspect-[2/3] w-full"
+              size="lg"
+              transitionName={`cover-${book.id}`}
             />
-          )}
-          <RatingInput
+            <div className="hidden space-y-4 lg:block">
+              {everyone}
+              {actions}
+            </div>
+          </div>
+          <div className="min-w-0 flex-1 space-y-4 lg:col-start-2 lg:rounded-3xl lg:border-2 lg:border-ink lg:bg-white lg:p-6 lg:shadow-[0_5px_0_0_var(--color-ink)]">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <span className={`chip ${status.className}`}>{status.label}</span>
+                <h1 className="mt-2 text-3xl leading-tight font-semibold text-stone-900 sm:text-4xl">
+                  {book.title}
+                </h1>
+                {book.author && <p className="mt-1 text-lg text-stone-600">by {book.author}</p>}
+              </div>
+              {averageRating !== null && (
+                <div className="flex flex-col items-center gap-1">
+                  <ScoreBadge
+                    rating={averageRating}
+                    size="lg"
+                    breakdown={rated.map((rn) => ({
+                      name: rn.profile?.display_name ?? 'Unknown',
+                      rating: rn.rating as number,
+                    }))}
+                  />
+                  <span className="text-center text-xs text-stone-500">
+                    avg of {rated.length} {rated.length === 1 ? 'rating' : 'ratings'}
+                    {dnfCount > 0 && <span className="block">{dnfCount} did not finish</span>}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {facts.length > 0 && (
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
+                {facts.map((fact) => (
+                  <div key={fact.label}>
+                    <dt className="text-xs font-medium tracking-wide text-stone-400 uppercase">
+                      {fact.label}
+                    </dt>
+                    <dd className="mt-0.5 font-medium text-stone-800">{fact.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+
+            <div className="lg:hidden">{everyone}</div>
+
+            {synopsis && <Synopsis text={synopsis} />}
+
+            <div className="lg:hidden">{actions}</div>
+          </div>
+        </div>
+
+        <div className="grid gap-8 lg:col-start-2 xl:grid-cols-2">
+          <section id="rate" className="scroll-mt-24">
+            <h2 className="section-title mb-3">Your rating &amp; notes</h2>
+            {book.status === 'reading' && (
+              <p className="mb-3 text-sm text-stone-600">
+                Finished early? Rate it and write your thoughts while it&apos;s fresh. Everything
+                stays with the book when it moves to History, and you can change it any time.
+              </p>
+            )}
+            {book.status === 'finished' && user && (
+              <FinishLogger
+                bookId={book.id}
+                finishedOn={(() => {
+                  const mine = (finishes ?? []).find((f) => f.user_id === user.id)
+                  return mine ? todayStr(new Date(mine.finished_at)) : null
+                })()}
+                today={todayStr()}
+                earliest={book.date_started}
+              />
+            )}
+            <RatingInput
+              bookId={book.id}
+              initialRating={myRating?.rating ?? null}
+              initialNotes={myRating?.notes ?? null}
+              initialDidNotFinish={Boolean(myRating?.did_not_finish)}
+            />
+          </section>
+          <section>
+            <h2 className="section-title mb-3">What everyone thought</h2>
+            <NotesList
+              ratingsNotes={notes}
+              currentUserId={user?.id ?? null}
+              hideSpoilers={hideSpoilers}
+              reactions={noteReactions}
+              replies={noteReplies}
+            />
+          </section>
+        </div>
+
+        <section className="lg:col-start-2">
+          <h2 className="section-title mb-3">Favorite quotes</h2>
+          <QuoteList
             bookId={book.id}
-            initialRating={myRating?.rating ?? null}
-            initialNotes={myRating?.notes ?? null}
-            initialDidNotFinish={Boolean(myRating?.did_not_finish)}
+            quotes={quotes ?? []}
+            currentUserId={user?.id ?? ''}
+            reactions={quoteReactions}
+            replies={quoteReplies}
           />
         </section>
-        <section>
-          <h2 className="section-title mb-3">What everyone thought</h2>
-          <NotesList
-            ratingsNotes={notes}
-            currentUserId={user?.id ?? null}
-            hideSpoilers={hideSpoilers}
-            reactions={noteReactions}
-            replies={noteReplies}
-          />
-        </section>
+
+        {(newer || older) && (
+          <nav
+            aria-label="More from History"
+            className="flex items-stretch justify-between gap-3 lg:col-start-2"
+          >
+            {newer ? (
+              <Link href={`/books/${newer.id}`} className="btn btn-secondary min-w-0 max-w-[48%]">
+                <span aria-hidden="true">←</span>
+                <span className="truncate">{newer.title}</span>
+              </Link>
+            ) : (
+              <span />
+            )}
+            {older && (
+              <Link href={`/books/${older.id}`} className="btn btn-secondary min-w-0 max-w-[48%]">
+                <span className="truncate">{older.title}</span>
+                <span aria-hidden="true">→</span>
+              </Link>
+            )}
+          </nav>
+        )}
       </div>
-
-      <section className="lg:col-start-2">
-        <h2 className="section-title mb-3">Favorite quotes</h2>
-        <QuoteList
-          bookId={book.id}
-          quotes={quotes ?? []}
-          currentUserId={user?.id ?? ''}
-          reactions={quoteReactions}
-          replies={quoteReplies}
-        />
-      </section>
-
-      {(newer || older) && (
-        <nav
-          aria-label="More from History"
-          className="flex items-stretch justify-between gap-3 lg:col-start-2"
-        >
-          {newer ? (
-            <Link href={`/books/${newer.id}`} className="btn btn-secondary min-w-0 max-w-[48%]">
-              <span aria-hidden="true">←</span>
-              <span className="truncate">{newer.title}</span>
-            </Link>
-          ) : (
-            <span />
-          )}
-          {older && (
-            <Link href={`/books/${older.id}`} className="btn btn-secondary min-w-0 max-w-[48%]">
-              <span className="truncate">{older.title}</span>
-              <span aria-hidden="true">→</span>
-            </Link>
-          )}
-        </nav>
-      )}
     </div>
   )
 }

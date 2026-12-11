@@ -1,3 +1,4 @@
+import BackLink from '@/components/BackLink'
 import type { Metadata } from 'next'
 import { createClient } from '@/lib/supabase/server'
 import BookForm from '@/components/BookForm'
@@ -30,7 +31,16 @@ export default async function NewBookPage({
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="page-title">Add a book</h1>
+      <div>
+        {status === 'queued' ? (
+          <BackLink href="/want-to-read">Want to Read</BackLink>
+        ) : status === 'finished' ? (
+          <BackLink href="/books">History</BackLink>
+        ) : (
+          <BackLink href="/">Home</BackLink>
+        )}
+        <h1 className="page-title mt-1">Add a book</h1>
+      </div>
       <BookForm
         profiles={profiles ?? []}
         defaultPickerId={defaultPickerId}

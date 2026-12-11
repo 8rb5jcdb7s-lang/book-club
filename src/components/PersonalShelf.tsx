@@ -1,5 +1,6 @@
 'use client'
 
+import { useSessionValue } from '@/lib/useSessionValue'
 import Link from 'next/link'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import BookCover from '@/components/BookCover'
@@ -65,8 +66,14 @@ export default function PersonalShelf({
   isOwner: boolean
   today: string
 }) {
-  const [showAll, setShowAll] = useState(false)
-  const [sort, setSort] = useState<PersonalSort>('recent')
+  // Remembered for the visit: open a book, come back, and the shelf is as you left it.
+  const shelfKey = `shelf:${books[0]?.user_id ?? 'mine'}`
+  const [shown_, setShown] = useSessionValue(`${shelfKey}:all`, '')
+  const showAll = shown_ === 'yes'
+  const setShowAll = (all: boolean) => setShown(all ? 'yes' : '')
+  const [sort_, setSort_] = useSessionValue(`${shelfKey}:sort`, 'recent')
+  const sort = sort_ as PersonalSort
+  const setSort = (next: PersonalSort) => setSort_(next)
   const [search, setSearch] = useState('')
   // The add box stays folded away behind a button until it's wanted.
   const [adding, setAdding] = useState(books.length === 0)
@@ -419,7 +426,9 @@ export default function PersonalShelf({
               key={book.id}
               // Previews for the right-hand covers open leftwards (six across on wide screens).
               data-flip={index % 6 >= 4 ? '' : undefined}
-              className="group/item flex min-w-0 flex-col"
+              // Where "back" from the book's page lands.
+              id={`personal-${book.id}`}
+              className="group/item flex min-w-0 scroll-mt-28 flex-col"
             >
               <Link href={`/personals/${book.id}`} className="group/shelf relative block">
                 <BookCover

@@ -1,3 +1,4 @@
+import BackLink from '@/components/BackLink'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -117,7 +118,10 @@ export default async function PersonalBookPage({ params }: { params: Promise<{ i
   )
 
   return (
-    <div>
+    <div className="space-y-4">
+      <BackLink href={`/members/${book.user_id}#personal-${book.id}`}>
+        {isMine ? 'Your personals' : `${reader?.display_name ?? 'Their'}’s personals`}
+      </BackLink>
       {/* The standard book page, as for a club book: cover with the buttons under it, the book in a card, then sections. */}
       <div className="space-y-10 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start lg:gap-x-8 lg:gap-y-10 lg:space-y-0">
         <div className="card flex flex-col gap-6 p-5 sm:flex-row sm:p-6 lg:contents">
@@ -287,15 +291,6 @@ export default async function PersonalBookPage({ params }: { params: Promise<{ i
             </section>
           )}
         </div>
-
-        <nav aria-label="Back to the shelf" className="flex lg:col-start-2">
-          <Link href={`/members/${book.user_id}#personals`} className="btn btn-secondary min-w-0">
-            <span aria-hidden="true">←</span>
-            <span className="truncate">
-              {isMine ? 'Your personals' : `${reader?.display_name ?? 'Their'}’s personals`}
-            </span>
-          </Link>
-        </nav>
       </div>
     </div>
   )

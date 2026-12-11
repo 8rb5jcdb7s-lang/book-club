@@ -85,6 +85,7 @@ export default function PersonalBookEditor({ book }: { book: PersonalBook }) {
                 author={book.author ?? ''}
                 value={book.cover_url ?? ''}
                 onChange={chooseCover}
+                autoLoad
               />
             </div>
           </div>

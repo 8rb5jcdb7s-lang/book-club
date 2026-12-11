@@ -65,7 +65,13 @@ export default function CoverPicker({
           disabled={status === 'loading' || !title.trim()}
           className="btn btn-secondary btn-sm"
         >
-          {status === 'loading' ? 'Finding covers…' : options ? 'Search again' : 'Choose a cover'}
+          {status === 'loading'
+            ? 'Finding covers…'
+            : options
+              ? 'Search again'
+              : value
+                ? 'Change cover'
+                : 'Choose a cover'}
         </button>
         {value && (
           <button type="button" onClick={() => onChange('')} className="btn btn-ghost btn-sm">
