@@ -36,12 +36,14 @@ export default async function ProfilePage({
 }: {
   searchParams: Promise<{ tab?: string }>
 }) {
-  const tab = (await searchParams).tab === 'settings' ? 'settings' : 'profile'
+  const asked = (await searchParams).tab
   const supabase = await createClient()
   const {
     data: { user },
   } = await getSessionUser(supabase)
   if (!user) redirect('/login')
+  const admins = isAdmin(user.id)
+  const tab = asked === 'settings' ? 'settings' : asked === 'admin' && admins ? 'admin' : 'profile'
 
   const { data: profile } = await supabase
     .from('profiles')
@@ -75,7 +77,7 @@ export default async function ProfilePage({
 
   // The admin's list of everyone who can sign in.
   let members: AdminMember[] | null = null
-  if (tab === 'settings' && admin && isAdmin(user.id)) {
+  if (tab === 'admin' && admin) {
     const [{ data: accounts }, { data: profiles }] = await Promise.all([
       admin.auth.admin.listUsers({ perPage: 200 }),
       admin.from('profiles').select('*'),
@@ -151,12 +153,11 @@ export default async function ProfilePage({
       </div>
 
       <nav aria-label="Profile sections" className="flex gap-2">
-        {(
-          [
-            ['profile', 'Profile', '/profile'],
-            ['settings', 'Settings', '/profile?tab=settings'],
-          ] as const
-        ).map(([key, label, href]) => (
+        {[
+          ['profile', 'Profile', '/profile'],
+          ['settings', 'Settings', '/profile?tab=settings'],
+          ...(admins ? [['admin', 'Admin', '/profile?tab=admin']] : []),
+        ].map(([key, label, href]) => (
           <Link
             key={key}
             href={href}
@@ -239,18 +240,17 @@ export default async function ProfilePage({
         </>
       )}
 
+      {tab === 'admin' && members && (
+        <section className="card space-y-3 p-5 sm:p-6">
+          <h2 className="section-title">
+            Members <span className="title-count">{members.filter((m) => !m.hidden).length}</span>
+          </h2>
+          <MembersAdmin members={members} />
+        </section>
+      )}
+
       {tab === 'settings' && (
         <>
-          {members && (
-            <section className="card space-y-3 p-5 sm:p-6">
-              <h2 className="section-title">
-                Members{' '}
-                <span className="title-count">{members.filter((m) => !m.hidden).length}</span>
-              </h2>
-              <MembersAdmin members={members} />
-            </section>
-          )}
-
           <section className="card space-y-3 p-5 sm:p-6">
             <h2 className="section-title">Notifications</h2>
             <PushSettings
