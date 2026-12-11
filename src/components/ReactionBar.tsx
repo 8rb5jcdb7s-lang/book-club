@@ -1,6 +1,6 @@
 'use client'
 
-import { useOptimistic, useState, useTransition } from 'react'
+import { useOptimistic, useRef, useState, useTransition } from 'react'
 import { searchEmojis, type EmojiKeywords } from '@/lib/emojiSearch'
 import { setReaction } from '@/lib/actions/reactions'
 import {
@@ -77,26 +77,66 @@ export default function ReactionBar({
 
   const mine = (emoji: string) => shown.some((s) => s.emoji === emoji && s.mine)
 
+  // Who reacted: shown on hover with a pointer, and on a touch screen by
+  // pressing and holding (a plain tap adds or takes back your own).
+  const [held, setHeld] = useState<string | null>(null)
+  const hold = useRef<{ timer?: number; swallow?: boolean }>({})
+  const startHold = (emoji: string, pointerType: string) => {
+    if (pointerType === 'mouse') return
+    window.clearTimeout(hold.current.timer)
+    hold.current.swallow = false
+    hold.current.timer = window.setTimeout(() => {
+      hold.current.swallow = true
+      setHeld(emoji)
+      hold.current.timer = window.setTimeout(() => setHeld(null), 3000)
+    }, 400)
+  }
+  const endHold = () => {
+    if (!hold.current.swallow) window.clearTimeout(hold.current.timer)
+  }
+
   return (
     <div className={className}>
       <div className="flex flex-wrap items-center gap-1.5">
         {shown.map((s) => (
-          <button
-            key={s.emoji}
-            type="button"
-            onClick={() => react(s.emoji)}
-            aria-pressed={s.mine}
-            aria-label={`${s.emoji} ${s.count}`}
-            title={s.names.join(', ')}
-            className={`reaction-pop inline-flex h-7 items-center gap-1 rounded-full border-2 px-2 text-xs font-extrabold tabular-nums transition-transform hover:-translate-y-0.5 active:scale-95 ${
-              s.mine
-                ? 'border-ink bg-sun text-ink'
-                : 'border-stone-300 bg-white text-stone-600 hover:border-ink'
-            }`}
-          >
-            <span className="text-sm leading-none">{s.emoji}</span>
-            {s.count}
-          </button>
+          <span key={s.emoji} className="group/react relative inline-flex">
+            <button
+              type="button"
+              onClick={() => {
+                // The tap that ends a press-and-hold isn't a reaction.
+                if (hold.current.swallow) {
+                  hold.current.swallow = false
+                  return
+                }
+                react(s.emoji)
+              }}
+              onPointerDown={(e) => startHold(s.emoji, e.pointerType)}
+              onPointerUp={endHold}
+              onPointerLeave={endHold}
+              onPointerCancel={endHold}
+              onContextMenu={(e) => {
+                if (hold.current.swallow || held) e.preventDefault()
+              }}
+              aria-pressed={s.mine}
+              aria-label={`${s.emoji} ${s.count}: ${s.names.join(', ')}`}
+              className={`reaction-pop inline-flex h-7 items-center gap-1 rounded-full border-2 px-2 text-xs font-extrabold tabular-nums transition-transform select-none [-webkit-touch-callout:none] hover:-translate-y-0.5 active:scale-95 ${
+                s.mine
+                  ? 'border-ink bg-sun text-ink'
+                  : 'border-stone-300 bg-white text-stone-600 hover:border-ink'
+              }`}
+            >
+              <span className="text-sm leading-none">{s.emoji}</span>
+              {s.count}
+            </button>
+            <span
+              role="tooltip"
+              className={`pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-max max-w-56 rounded-xl border-2 border-ink bg-white px-2.5 py-1 text-xs font-bold text-ink not-italic shadow-[0_3px_0_0_var(--color-ink)] group-hover/react:block ${
+                held === s.emoji ? 'block' : 'hidden'
+              }`}
+            >
+              {s.names.join(', ')}
+            </span>
+          </span>
         ))}
 
         <button
