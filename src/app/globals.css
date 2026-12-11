@@ -362,20 +362,29 @@ html {
   animation: dialog-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-/* A favourite cover hops when it's pointed at. */
-@keyframes fav-bounce {
+/* Any cover that leads somewhere hops when it's pointed at, and whatever is
+   pinned to it (score, "Rate it", who picked it) hops with it. The frame
+   itself stays put, so the pointer doesn't fall off it mid-hop. Bigger covers
+   are heavier: BookCover measures itself and sets a lower, slower hop on the
+   element that holds it and its badges. Pop-up cards stay where they are. */
+@keyframes cover-bounce {
   0% { transform: translateY(0) scale(1); }
-  25% { transform: translateY(-14px) scale(1.04); }
-  50% { transform: translateY(0) scale(0.98); }
-  70% { transform: translateY(-6px) scale(1.02); }
+  25% { transform: translateY(calc(var(--cover-hop, 8px) * -1)) scale(var(--cover-swell, 1.04)); }
+  50% { transform: translateY(0) scale(0.985); }
+  70% { transform: translateY(calc(var(--cover-hop, 8px) * -0.4)) scale(1.01); }
   100% { transform: translateY(0) scale(1); }
 }
-.fav-bounce { display: block; }
-.group\/fav:hover .fav-bounce,
-.group\/fav:focus-within .fav-bounce {
-  animation: fav-bounce 0.65s cubic-bezier(0.3, 0.6, 0.4, 1);
+:is(a, button:enabled, a *, button:enabled *):is(
+    :has(> .book-cover:hover),
+    :has(> .book-cover ~ .absolute:not([role='tooltip'], .pointer-events-none):hover)
+  )
+  > :is(.book-cover > span, .absolute:not([role='tooltip'], .pointer-events-none)),
+:is(a, button:enabled) .book-cover:hover > span {
+  animation: cover-bounce var(--cover-hop-time, 0.7s) cubic-bezier(0.3, 0.6, 0.4, 1);
 }
 @media (prefers-reduced-motion: reduce) {
-  .group\/fav:hover .fav-bounce,
-  .group\/fav:focus-within .fav-bounce { animation: none; }
+  .book-cover > span,
+  .book-cover ~ .absolute {
+    animation: none !important;
+  }
 }

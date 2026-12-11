@@ -118,11 +118,40 @@ export default function BookCover({
       window.clearTimeout(timer)
     }
   }, [src, attempt])
+  // How the cover hops when pointed at depends on how big it's drawn: small
+  // ones are quick and springy, large ones slow and heavy. The numbers go on
+  // the element holding the cover, so the badges pinned to it move in step.
+  const frameRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const frame = frameRef.current
+    const holder = frame?.parentElement
+    if (!frame || !holder) return
+    const weigh = () => {
+      const width = frame.getBoundingClientRect().width
+      if (!width) return
+      const [share, swell, seconds] =
+        width < 80
+          ? [0.19, 1.05, 0.5]
+          : width < 128
+            ? [0.13, 1.04, 0.7]
+            : width < 192
+              ? [0.09, 1.03, 0.9]
+              : [0.06, 1.02, 1.15]
+      holder.style.setProperty('--cover-hop', `${Math.round(width * share)}px`)
+      holder.style.setProperty('--cover-swell', String(swell))
+      holder.style.setProperty('--cover-hop-time', `${seconds}s`)
+    }
+    weigh()
+    const observer = new ResizeObserver(weigh)
+    observer.observe(frame)
+    return () => observer.disconnect()
+  }, [])
+
   // A fresh address makes the browser start the download over.
   const liveSrc = src && attempt > 0 ? `${src}${src.includes('?') ? '&' : '?'}try=${attempt}` : src
 
   const cover = (
-    <div className={`relative [container-type:inline-size] ${className}`}>
+    <div ref={frameRef} className={`book-cover relative [container-type:inline-size] ${className}`}>
       <span className="absolute inset-0 block rounded-[9%/6%] border-2 border-ink bg-white p-[2.2cqw] shadow-[2.4cqw_3.2cqw_0_0_var(--color-ink)]">
         <span className="relative block h-full w-full overflow-hidden rounded-[6.5%/4.3%] bg-stone-200">
           {src ? (

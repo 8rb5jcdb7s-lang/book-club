@@ -247,7 +247,7 @@ export default async function ClubPage() {
                     <div className="flex gap-2">
                       {loved.map((book, i) => (
                         <span key={book.favoriteId} className="group/fav relative shrink-0">
-                          <span className="fav-bounce">
+                          <span className="block">
                             <BookCover
                               coverUrl={book.cover_url}
                               title={book.title}
