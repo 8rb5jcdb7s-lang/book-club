@@ -39,7 +39,7 @@ export default function FavoritesShelf({
             <Link
               href={isMe ? '/favorites' : book.href}
               aria-label={`${book.title}${book.author ? ` by ${book.author}` : ''}`}
-              className="block transition-transform duration-150 group-hover/fav:-translate-y-1"
+              className="fav-bounce"
             >
               <BookCover
                 coverUrl={book.cover_url}
