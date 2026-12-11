@@ -1,3 +1,4 @@
+import HeartIcon from '@/components/HeartIcon'
 import Link from 'next/link'
 import Avatar from '@/components/Avatar'
 import FavoriteNote from '@/components/FavoriteNote'
@@ -22,10 +23,7 @@ export default function FavoriteFans({ fans, myId }: { fans: Fan[]; myId: string
   return (
     <section>
       <h2 className="section-title mb-3">
-        <span aria-hidden="true" className="text-rose-500">
-          ♥
-        </span>{' '}
-        A favorite
+        <HeartIcon className="size-6" /> A favorite
       </h2>
       <ul className="card divide-y-2 divide-stone-100 px-5 sm:px-6">
         {mineFirst.map((fan) => (

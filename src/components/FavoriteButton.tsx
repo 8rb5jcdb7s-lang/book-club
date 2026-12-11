@@ -1,5 +1,6 @@
 'use client'
 
+import HeartIcon from '@/components/HeartIcon'
 import Link from 'next/link'
 import { useOptimistic, useState, useTransition } from 'react'
 import { toggleFavorite } from '@/lib/actions/favorites'
@@ -30,11 +31,9 @@ export default function FavoriteButton({
             setProblem(result?.error ? { text: result.error, full: Boolean(result.full) } : null)
           })
         }
-        className={`btn ${on ? 'bg-rose-200 hover:bg-rose-300' : 'btn-secondary'}`}
+        className={`btn ${on ? 'bg-rose-100 hover:bg-rose-200' : 'btn-secondary'}`}
       >
-        <span aria-hidden="true" className={on ? 'text-rose-600' : ''}>
-          {on ? '♥' : '♡'}
-        </span>
+        <HeartIcon filled={on} />
         Favorite
       </button>
       {problem && (

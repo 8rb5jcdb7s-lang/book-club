@@ -1,3 +1,4 @@
+import HeartIcon from '@/components/HeartIcon'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import BackLink from '@/components/BackLink'
@@ -72,10 +73,7 @@ export default async function FavoritesPage() {
     <div className="mx-auto max-w-4xl space-y-6">
       <BackLink href={`/members/${user.id}`}>Your profile</BackLink>
       <h1 className="page-title">
-        <span aria-hidden="true" className="text-rose-500">
-          ♥
-        </span>{' '}
-        Your favorites
+        <HeartIcon /> Your favorites
       </h1>
       {error ? (
         <p className="panel px-4 py-3 text-sm text-stone-700">

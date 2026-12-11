@@ -1,6 +1,8 @@
+import HeartIcon from '@/components/HeartIcon'
 import Link from 'next/link'
 import BookCover from '@/components/BookCover'
-import { MAX_FAVORITES, excerpt, type FavoriteBook } from '@/lib/favorites'
+import FavoritePopup from '@/components/FavoritePopup'
+import { MAX_FAVORITES, type FavoriteBook } from '@/lib/favorites'
 
 // Where the pop-up card sits, so the ones at the edges stay on the screen.
 const ALIGN = ['left-0', 'left-0', 'left-1/2 -translate-x-1/2', 'right-0', 'right-0']
@@ -23,10 +25,7 @@ export default function FavoritesShelf({
     <section className="card p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3">
         <h2 className="section-title">
-          <span aria-hidden="true" className="text-rose-500">
-            ♥
-          </span>{' '}
-          Favorites
+          <HeartIcon className="size-6" /> Favorites
         </h2>
         {isMe && (
           <Link href="/favorites" className="btn btn-secondary btn-sm">
@@ -36,11 +35,11 @@ export default function FavoritesShelf({
       </div>
       <ul className="mt-4 grid max-w-xl grid-cols-5 gap-2 sm:gap-4">
         {favorites.map((book, i) => (
-          <li key={book.favoriteId} className="group relative">
+          <li key={book.favoriteId} className="group/fav relative">
             <Link
               href={isMe ? '/favorites' : book.href}
               aria-label={`${book.title}${book.author ? ` by ${book.author}` : ''}`}
-              className="block transition-transform duration-150 group-hover:-translate-y-1"
+              className="block transition-transform duration-150 group-hover/fav:-translate-y-1"
             >
               <BookCover
                 coverUrl={book.cover_url}
@@ -50,25 +49,7 @@ export default function FavoritesShelf({
                 size="md"
               />
             </Link>
-            <div
-              role="tooltip"
-              className={`pointer-events-none absolute bottom-full z-30 mb-3 hidden w-52 rounded-2xl border-2 border-ink bg-white p-3 shadow-[0_5px_0_0_var(--color-ink)] group-focus-within:block group-hover:block sm:w-60 ${ALIGN[i] ?? 'left-0'}`}
-            >
-              <BookCover
-                coverUrl={book.cover_url}
-                title={book.title}
-                author={book.author}
-                className="mx-auto aspect-[2/3] w-36 sm:w-44"
-                size="lg"
-              />
-              <p className="mt-2 font-serif leading-tight font-semibold text-ink">{book.title}</p>
-              {book.author && <p className="text-xs text-stone-500">{book.author}</p>}
-              {book.note && (
-                <p className="mt-2 border-t-2 border-stone-100 pt-2 text-sm leading-snug text-stone-700">
-                  “{excerpt(book.note)}”
-                </p>
-              )}
-            </div>
+            <FavoritePopup book={book} align={ALIGN[i] ?? 'left-0'} />
           </li>
         ))}
         {Array.from({ length: empty }, (_, i) => (

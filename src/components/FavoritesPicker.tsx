@@ -1,5 +1,6 @@
 'use client'
 
+import HeartIcon from '@/components/HeartIcon'
 import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import BookCover from '@/components/BookCover'
@@ -158,14 +159,13 @@ export default function FavoritesPicker({
                       size="md"
                     />
                     <span
-                      aria-hidden="true"
-                      className={`absolute top-1.5 right-1.5 flex size-8 items-center justify-center rounded-full border-2 border-ink text-base ${
+                      className={`absolute top-1.5 right-1.5 flex size-9 items-center justify-center rounded-full border-2 border-ink bg-white ${
                         on
-                          ? 'bg-rose-400 text-white'
-                          : 'bg-white text-stone-400 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+                          ? ''
+                          : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
                       }`}
                     >
-                      {on ? '♥' : '♡'}
+                      <HeartIcon filled={on} className="size-5" />
                     </span>
                     <span className="mt-1.5 block truncate text-sm font-bold text-ink">
                       {book.title}
