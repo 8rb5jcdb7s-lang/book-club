@@ -87,6 +87,7 @@ export async function addPersonalBook(
   if (error) return { error: friendly(error) }
 
   revalidatePath('/members', 'layout')
+  revalidatePath('/favorites')
   return undefined
 }
 
@@ -102,6 +103,7 @@ export async function savePersonalBook(id: string, fields: PersonalBookFields): 
   if (error) return { error: friendly(error) }
 
   revalidatePath('/members', 'layout')
+  revalidatePath('/favorites')
   return undefined
 }
 
@@ -116,6 +118,7 @@ export async function deletePersonalBook(id: string): Promise<Result> {
   if (error) return { error: friendly(error) }
 
   revalidatePath('/members', 'layout')
+  revalidatePath('/favorites')
   return undefined
 }
 
@@ -135,6 +138,7 @@ export async function setPersonalCover(id: string, url: string): Promise<Result>
   if (error) return { error: friendly(error) }
 
   revalidatePath('/members', 'layout')
+  revalidatePath('/favorites')
   return undefined
 }
 
@@ -237,6 +241,7 @@ export async function importGoodreadsBooks(
   if (error) return { error: friendly(error) }
 
   revalidatePath('/members', 'layout')
+  revalidatePath('/favorites')
   return { saved: rows.length, clubReads }
 }
 
@@ -252,6 +257,7 @@ export async function removeGoodreadsImport(): Promise<Result> {
   if (error) return { error: friendly(error) }
 
   revalidatePath('/members', 'layout')
+  revalidatePath('/favorites')
   return undefined
 }
 
@@ -301,6 +307,7 @@ export async function rematchPersonalBook(id: string, match: BookMatch): Promise
   if (error) return { error: friendly(error) }
 
   revalidatePath('/members', 'layout')
+  revalidatePath('/favorites')
   revalidatePath(`/personals/${id}`)
   return undefined
 }

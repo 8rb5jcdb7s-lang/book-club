@@ -1,4 +1,7 @@
 import BackLink from '@/components/BackLink'
+import FavoriteButton from '@/components/FavoriteButton'
+import FavoriteFans from '@/components/FavoriteFans'
+import type { Favorite } from '@/lib/favorites'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
@@ -51,6 +54,7 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
     { data: reactionRows },
     { data: commentRows },
     { data: shelf },
+    { data: favoriteRows },
   ] = await Promise.all([
     getSessionUser(supabase),
     supabase
@@ -84,9 +88,12 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
       .select('id, title')
       .eq('status', 'finished')
       .order('date_finished', { ascending: false, nullsFirst: false }),
+    // Missing (null) until the favorites migration has been run.
+    supabase.from('favorites').select('*').eq('book_id', id),
   ])
 
   if (!book) notFound()
+  const fanRows = favoriteRows as Favorite[] | null
 
   // Only needed to suggest a picker when starting a book from the list.
   let suggestedPickerId: string | null = null
@@ -236,6 +243,12 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
           className="btn btn-primary"
         />
       )}
+      {fanRows && user && book.status !== 'queued' && (
+        <FavoriteButton
+          target={{ bookId: book.id }}
+          favorited={fanRows.some((f) => f.user_id === user.id)}
+        />
+      )}
       <Link href={`/books/${book.id}/edit`} className="btn btn-secondary">
         Edit
       </Link>
@@ -335,6 +348,21 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
         </div>
 
         <div className="grid gap-8 lg:col-start-2 xl:grid-cols-2">
+          {fanRows && (
+            <FavoriteFans
+              myId={user?.id ?? null}
+              fans={fanRows.map((f) => {
+                const fan = (members ?? []).find((m) => m.id === f.user_id)
+                return {
+                  favoriteId: f.id,
+                  userId: f.user_id,
+                  name: fan?.display_name ?? 'A member',
+                  avatarUrl: fan?.avatar_url ?? null,
+                  note: f.note,
+                }
+              })}
+            />
+          )}
           <section id="rate" className="scroll-mt-24">
             <h2 className="section-title mb-3">Your rating &amp; notes</h2>
             {book.status === 'reading' && (

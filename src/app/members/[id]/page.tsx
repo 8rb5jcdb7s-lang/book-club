@@ -8,11 +8,13 @@ import Avatar from '@/components/Avatar'
 import BadgeToken from '@/components/BadgeToken'
 import BookCover from '@/components/BookCover'
 import CountUp from '@/components/CountUp'
+import FavoritesShelf from '@/components/FavoritesShelf'
 import Fold from '@/components/Fold'
 import Personals from '@/components/Personals'
 import ScoreBadge from '@/components/ScoreBadge'
 import { formatDate, todayStr } from '@/lib/dates'
 import { finishSummaries, ratingDistribution } from '@/lib/stats'
+import { resolveFavorites, type Favorite } from '@/lib/favorites'
 import {
   deadlineRecords,
   memberBadges,
@@ -52,6 +54,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
     { data: quotes },
     { data: finishes },
     { data: votes },
+    { data: favoriteRows },
     {
       data: { user },
     },
@@ -63,6 +66,8 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
     supabase.from('book_finishes').select('*'),
     // Missing until the votes migration has been run; the page copes without it.
     supabase.from('book_votes').select('book_id, user_id'),
+    // Missing until the favorites migration has been run.
+    supabase.from('favorites').select('*').eq('user_id', id),
     getSessionUser(supabase),
   ])
 
@@ -80,6 +85,19 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
   )
   const allFinishes = (finishes as BookFinish[] | null) ?? []
   const isMe = user?.id === member.id
+
+  // --- Their five favourites ---------------------------------------------------
+  const favoriteList = (favoriteRows as Favorite[] | null) ?? []
+  const lovedPersonalIds = favoriteList.flatMap((f) =>
+    f.personal_book_id ? [f.personal_book_id] : []
+  )
+  const { data: lovedPersonals } = lovedPersonalIds.length
+    ? await supabase
+        .from('personal_books')
+        .select('id, title, author, cover_url')
+        .in('id', lovedPersonalIds)
+    : { data: [] }
+  const favorites = resolveFavorites(favoriteList, allBooks, lovedPersonals ?? [])
   const firstName = member.display_name
 
   // --- Their ratings, best first --------------------------------------------
@@ -330,6 +348,8 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
           </details>
         </div>
       </section>
+
+      {favoriteRows && <FavoritesShelf favorites={favorites} isMe={isMe} />}
 
       {/* The main event: what they read outside the club */}
       <Personals memberId={member.id} firstName={firstName} isMe={isMe} />

@@ -1,8 +1,11 @@
 import PersonalShelf from '@/components/PersonalShelf'
 import PersonalStats from '@/components/PersonalStats'
+import type { sharedShelf } from '@/lib/personalInsights'
 import { todayStr } from '@/lib/dates'
 import { withoutClubReads, type ClubRead, type PersonalBook } from '@/lib/personals'
 import { createClient } from '@/lib/supabase/server'
+
+type OtherBook = Parameters<typeof sharedShelf>[1][number]
 
 /**
  * The Personals section of a member's page: what they read outside the club.
@@ -27,9 +30,16 @@ export default async function Personals({
       .select(columns + extra)
       .eq('user_id', memberId)
       .limit(2000)
-  const [first, { data: club }] = await Promise.all([
+  const [first, { data: club }, { data: others }, { data: profiles }] = await Promise.all([
     load(', synopsis, genre'),
     supabase.from('books').select('title, author, status, date_started, created_at'),
+    // What everyone else has read, for the shared-shelf page of the reader card.
+    supabase
+      .from('personal_books')
+      .select('id, user_id, title, author, rating, status, open_library_id')
+      .neq('user_id', memberId)
+      .limit(5000),
+    supabase.from('profiles').select('id, display_name'),
   ])
   // Before the synopsis and genre columns exist, carry on without them.
   const { data, error } = first.error ? await load('') : first
@@ -56,7 +66,17 @@ export default async function Personals({
         </p>
       </div>
       <PersonalShelf books={books} isOwner={isMe} today={todayStr()} />
-      <PersonalStats books={books} isMe={isMe} />
+      <PersonalStats
+        books={books}
+        isMe={isMe}
+        others={(others as OtherBook[] | null) ?? []}
+        names={Object.fromEntries(
+          ((profiles as { id: string; display_name: string }[] | null) ?? []).map((p) => [
+            p.id,
+            p.display_name,
+          ])
+        )}
+      />
     </section>
   )
 }

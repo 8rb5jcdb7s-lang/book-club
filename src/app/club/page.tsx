@@ -109,8 +109,7 @@ export default async function ClubPage() {
     }
   })
 
-  // The fullest profiles lead: regular members before anyone trying the club
-  // out, then whoever has the most to look at.
+  // Your own profile leads, then whoever has the most to look at.
   const fullness = (card: (typeof everyone)[number]) =>
     card.clubCount * 2 +
     card.personalCount +
@@ -120,7 +119,7 @@ export default async function ClubPage() {
     (card.member.bio ? 5 : 0)
   const cards = [...everyone].sort(
     (a, b) =>
-      Number(b.member.in_pick_rotation !== false) - Number(a.member.in_pick_rotation !== false) ||
+      Number(b.member.id === user?.id) - Number(a.member.id === user?.id) ||
       fullness(b) - fullness(a) ||
       a.member.display_name.localeCompare(b.member.display_name)
   )

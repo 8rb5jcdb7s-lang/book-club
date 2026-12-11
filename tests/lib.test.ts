@@ -3,6 +3,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { isAdmin } from '../src/lib/admin.ts'
+import { deepStats, sharedShelf } from '../src/lib/personalInsights.ts'
+import type { PersonalBook } from '../src/lib/personals.ts'
+import { excerpt, resolveFavorites } from '../src/lib/favorites.ts'
 import { reminderDue } from '../src/lib/reminders.ts'
 import { sizedCoverUrl } from '../src/lib/covers.ts'
 import { DEFAULT_MUTED, isPushKind, mutedKinds } from '../src/lib/pushKinds.ts'
@@ -544,4 +547,101 @@ test('only the admin gets the members panel', () => {
   assert.equal(isAdmin('59856208-6994-4f6b-859d-7d9162f44248'), true)
   assert.equal(isAdmin('36354c70-874e-48ab-a70f-6981ac25b6d9'), false)
   assert.equal(isAdmin(null), false)
+})
+
+test('favorites keep their order, drop missing books, and shorten long notes', () => {
+  const fav = (id: string, position: number, extra: object) => ({
+    id,
+    user_id: 'u',
+    book_id: null,
+    personal_book_id: null,
+    note: null,
+    position,
+    created_at: '2026-01-01',
+    ...extra,
+  })
+  const list = resolveFavorites(
+    [
+      fav('b', 1, { personal_book_id: 'p1', note: '  Loved it  ' }),
+      fav('a', 0, { book_id: 'c1' }),
+      fav('c', 2, { book_id: 'gone' }),
+    ],
+    [{ id: 'c1', title: 'Club', author: null, cover_url: null }],
+    [{ id: 'p1', title: 'Mine', author: 'Me', cover_url: null }]
+  )
+  assert.deepEqual(
+    list.map((f) => [f.title, f.href, f.note]),
+    [
+      ['Club', '/books/c1', null],
+      ['Mine', '/personals/p1', 'Loved it'],
+    ]
+  )
+  assert.equal(excerpt('short'), 'short')
+  const long = excerpt('word '.repeat(100), 50)
+  assert.ok(long.length <= 51 && long.endsWith('…') && !long.includes(' …'))
+})
+
+test('deeper personals stats: genres, authors to read more of, and shared shelves', () => {
+  const book = (id: string, extra: object) =>
+    ({
+      id,
+      user_id: 'me',
+      title: `Book ${id}`,
+      author: 'Someone',
+      cover_url: null,
+      page_count: 300,
+      publish_year: 2000,
+      status: 'read',
+      rating: 4,
+      date_started: null,
+      date_finished: null,
+      note: null,
+      source: 'manual',
+      created_at: '2026-01-01',
+      genre: 'Fantasy',
+      ...extra,
+    }) as PersonalBook
+  const mine = [
+    book('1', { author: 'Ann Able', rating: 5, genre: 'History', date_finished: '2024-03-02' }),
+    book('2', { author: 'Bob Baker', rating: 3, page_count: 800, date_finished: '2024-07-09' }),
+    book('3', { author: 'Bob Baker', rating: 2, date_finished: '2025-01-20' }),
+    book('4', { author: 'Bob Baker', rating: 4, status: 'reading' }),
+  ]
+  const deep = deepStats(mine)
+  assert.deepEqual(
+    deep.genres.map((g) => [g.label, g.count]),
+    [
+      ['Fantasy', 2],
+      ['History', 1],
+    ]
+  )
+  assert.deepEqual([deep.fiction, deep.nonfiction], [2, 1])
+  assert.deepEqual(
+    deep.readMoreOf.map((b) => b.id),
+    ['1']
+  )
+  assert.equal(deep.oneAndDone, 1)
+  assert.deepEqual(
+    deep.years.map((y) => [y.label, y.count]),
+    [
+      ['2024', 2],
+      ['2025', 1],
+    ]
+  )
+  assert.equal(deep.lengths.find((l) => l.label === '700+')?.count, 1)
+
+  const shared = sharedShelf(
+    mine,
+    [
+      { id: 'x', user_id: 'u2', title: 'Book 1', author: 'Ann Able', rating: 1, status: 'read' },
+      { id: 'y', user_id: 'gone', title: 'Book 2', author: 'Bob Baker', rating: 3, status: 'read' },
+    ],
+    new Map([['u2', 'Noah']])
+  )
+  assert.deepEqual(
+    shared.readers.map((r) => [r.name, r.books.length, r.gap]),
+    [['Noah', 1, 4]]
+  )
+  assert.equal(shared.splits.length, 1)
+  assert.equal(shared.onlyMine, 2)
 })

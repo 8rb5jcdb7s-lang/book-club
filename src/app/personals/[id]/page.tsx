@@ -4,6 +4,8 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import Avatar from '@/components/Avatar'
 import BookCover from '@/components/BookCover'
+import FavoriteButton from '@/components/FavoriteButton'
+import FavoriteFans from '@/components/FavoriteFans'
 import PersonalActions from '@/components/PersonalActions'
 import Synopsis from '@/components/Synopsis'
 import { formatDate, todayStr } from '@/lib/dates'
@@ -13,6 +15,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/supabase/user'
 import { cleanSynopsis } from '@/lib/synopsis'
 import type { Book, Profile } from '@/lib/types'
+import type { Favorite } from '@/lib/favorites'
 
 export const metadata: Metadata = { title: 'Personal read' }
 
@@ -50,14 +53,19 @@ export default async function PersonalBookPage({ params }: { params: Promise<{ i
   const isMine = user?.id === book.user_id
 
   // Who else has it on their own list, and whether the club has read it too.
-  const [{ data: others }, { data: clubBooks }] = await Promise.all([
+  const [{ data: others }, { data: clubBooks }, { data: favoriteRows }] = await Promise.all([
     supabase
       .from('personal_books')
       .select('id, user_id, title, author, status, rating, date_finished, open_library_id')
       .neq('user_id', book.user_id)
       .limit(5000),
     supabase.from('books').select('id, title, author, status, open_library_id'),
+    // Missing (null) until the favorites migration has been run.
+    supabase.from('favorites').select('*').eq('personal_book_id', book.id),
   ])
+  const favorite = ((favoriteRows as Favorite[] | null) ?? []).find(
+    (f) => f.user_id === book.user_id
+  )
   const alsoRead = ((others as Row[] | null) ?? []).filter(
     (o) => o.user_id !== book.user_id && sameBook(o, book)
   )
@@ -93,6 +101,9 @@ export default async function PersonalBookPage({ params }: { params: Promise<{ i
   }
   const actions = (
     <div className="flex flex-wrap items-center gap-2 pt-1">
+      {isMine && favoriteRows && (
+        <FavoriteButton target={{ personalBookId: book.id }} favorited={Boolean(favorite)} />
+      )}
       {isMine && (
         <Link href={`/personals/${book.id}/edit`} className="btn btn-secondary">
           Edit
@@ -177,6 +188,20 @@ export default async function PersonalBookPage({ params }: { params: Promise<{ i
         </div>
 
         <div className="grid gap-8 lg:col-start-2 xl:grid-cols-2">
+          {favorite && (
+            <FavoriteFans
+              myId={user?.id ?? null}
+              fans={[
+                {
+                  favoriteId: favorite.id,
+                  userId: book.user_id,
+                  name: reader?.display_name ?? 'A member',
+                  avatarUrl: reader?.avatar_url ?? null,
+                  note: favorite.note,
+                },
+              ]}
+            />
+          )}
           <section>
             <h2 className="section-title mb-3">
               {isMine ? 'Your rating & note' : `What ${reader?.display_name ?? 'they'} thought`}
