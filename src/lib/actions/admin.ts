@@ -81,3 +81,34 @@ export async function setPickRotation(
   if (error) return { error: error.message }
   revalidatePath('/', 'layout')
 }
+
+/**
+ * Removes a member without deleting anything: their profile and everything
+ * they added stop showing, and they can't sign in. Showing them again brings
+ * it all back.
+ */
+export async function setMemberHidden(
+  memberId: string,
+  hidden: boolean
+): Promise<{ error?: string } | undefined> {
+  const admin = await adminOnly()
+  if (!admin) return { error: 'Only the club admin can remove people.' }
+  if (isAdmin(memberId)) return { error: "You can't remove yourself." }
+
+  const { error } = await admin.from('profiles').update({ hidden }).eq('id', memberId)
+  if (error) {
+    return {
+      error: /hidden/.test(error.message)
+        ? 'Run the add_hidden_members migration first.'
+        : error.message,
+    }
+  }
+  // Signing in is switched off with it, and back on when they return.
+  const { error: banError } = await admin.auth.admin.updateUserById(memberId, {
+    ban_duration: hidden ? '876000h' : 'none',
+  })
+  revalidatePath('/', 'layout')
+  if (banError) {
+    return { error: `Saved, but their sign-in could not be changed: ${banError.message}` }
+  }
+}

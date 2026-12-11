@@ -18,7 +18,9 @@ export function pushConfigured(): boolean {
 // Push services want to know who is sending. Apple rejects localhost here.
 function subject(): string {
   const configured = process.env.VAPID_SUBJECT?.trim() || process.env.NEXT_PUBLIC_SITE_URL?.trim()
-  return configured && /^(https:\/\/|mailto:)/.test(configured) && !/localhost|127\.0\.0\.1/.test(configured)
+  return configured &&
+    /^(https:\/\/|mailto:)/.test(configured) &&
+    !/localhost|127\.0\.0\.1/.test(configured)
     ? configured
     : FALLBACK_SUBJECT
 }
@@ -48,9 +50,12 @@ export async function sendPush(
     ])
     if (error || !subs || subs.length === 0) return outcome
 
+    // Muted for this kind of news, or removed from the club by the admin.
     const muted = new Set(
       (profiles ?? [])
-        .filter((p) => kind !== null && mutedKinds(p.push_muted).includes(kind))
+        .filter(
+          (p) => p.hidden === true || (kind !== null && mutedKinds(p.push_muted).includes(kind))
+        )
         .map((p) => p.id as string)
     )
     const options = {
@@ -86,7 +91,9 @@ export async function sendPush(
     )
     if (gone.length > 0) await admin.from('push_subscriptions').delete().in('id', gone)
     if (outcome.failed > 0) {
-      console.error(`[push] ${outcome.failed} of ${outcome.sent + outcome.failed} failed: ${outcome.error}`)
+      console.error(
+        `[push] ${outcome.failed} of ${outcome.sent + outcome.failed} failed: ${outcome.error}`
+      )
     }
   } catch (e) {
     console.error('[push] sending failed', e)

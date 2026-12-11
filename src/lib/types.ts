@@ -11,6 +11,8 @@ export type Profile = {
    * Present once supabase/migrations/add_pick_rotation.sql has been run.
    */
   in_pick_rotation?: boolean | null
+  /** Removed by the admin: nothing of theirs is shown until they are shown again. */
+  hidden?: boolean | null
   created_at: string
 }
 

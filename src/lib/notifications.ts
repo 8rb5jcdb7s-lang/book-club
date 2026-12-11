@@ -5,11 +5,7 @@ import { daysBetween, formatDate, todayStr } from '@/lib/dates'
 import { readingSchedule } from '@/lib/pace'
 import { reminderDue } from '@/lib/reminders'
 import { pushConfigured, sendPush } from '@/lib/push'
-import {
-  renderBookEmail,
-  renderFinishLineEmail,
-  type FinishLineEmail,
-} from '@/lib/emailTemplates'
+import { renderBookEmail, renderFinishLineEmail, type FinishLineEmail } from '@/lib/emailTemplates'
 
 // The club only gets a handful of emails, each at most once per book (and
 // per person where it's about a person):
@@ -50,7 +46,11 @@ function pick<T>(options: T[]): T {
 }
 
 /** The plain-text version that goes alongside every HTML email. */
-function plainText(title: string, paragraphs: string[], link: { href: string; label: string }): string {
+function plainText(
+  title: string,
+  paragraphs: string[],
+  link: { href: string; label: string }
+): string {
   return [
     title,
     '',
@@ -77,7 +77,10 @@ function finishLineData(
   book: BookRow,
   members: Member[],
   finishes: { user_id: string; finished_at: string }[]
-): Pick<FinishLineEmail, 'book' | 'startDate' | 'targetDate' | 'today' | 'finishers' | 'stillReading'> {
+): Pick<
+  FinishLineEmail,
+  'book' | 'startDate' | 'targetDate' | 'today' | 'finishers' | 'stillReading'
+> {
   const ordered = [...finishes].sort((a, b) => a.finished_at.localeCompare(b.finished_at))
   const finishers = ordered.flatMap((f) => {
     const member = members.find((m) => m.id === f.user_id)
@@ -153,6 +156,7 @@ async function loadMembers(admin: Admin): Promise<Member[]> {
   const emails = new Map((users?.users ?? []).map((u) => [u.id, u.email ?? '']))
 
   return (profiles ?? [])
+    .filter((p) => p.hidden !== true)
     .map((p) => ({
       id: p.id as string,
       name: p.display_name as string,
@@ -199,9 +203,7 @@ async function sendToAll(
   build: (member: Member) => { subject: string; text: string; html: string }
 ) {
   const results = await Promise.allSettled(
-    recipients
-      .filter((m) => m.wantsEmail)
-      .map((m) => sendEmail({ to: m.email, ...build(m) }))
+    recipients.filter((m) => m.wantsEmail).map((m) => sendEmail({ to: m.email, ...build(m) }))
   )
 
   const failures = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
@@ -209,7 +211,9 @@ async function sendToAll(
     ? String(failures[0].reason instanceof Error ? failures[0].reason.message : failures[0].reason)
     : null
   if (failures.length > 0) {
-    console.error(`[notifications] ${failures.length} of ${results.length} emails failed: ${reason}`)
+    console.error(
+      `[notifications] ${failures.length} of ${results.length} emails failed: ${reason}`
+    )
   }
 
   // These columns come from a later migration; if it hasn't been run the
@@ -243,7 +247,9 @@ export async function notifyBookStarted(bookId: string, actorId: string | null, 
     book.author ? `by ${book.author}` : null,
     book.page_count ? `${book.page_count} pages` : null,
     picker ? `picked by ${picker.name}` : null,
-  ].filter(Boolean).join(' · ')
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   const paragraphs = [
     `The club's next book is “${book.title}”${details ? ` (${details})` : ''}.`,
@@ -274,7 +280,11 @@ export async function notifyBookStarted(bookId: string, actorId: string | null, 
     admin,
     logId,
     members.filter((m) => m.id !== actorId),
-    () => ({ subject: `New book: ${book.title}`, text: plainText(headline, paragraphs, button), html })
+    () => ({
+      subject: `New book: ${book.title}`,
+      text: plainText(headline, paragraphs, button),
+      html,
+    })
   )
 
   await sendPush(
@@ -360,7 +370,9 @@ export async function notifyFinished(bookId: string, finisherId: string, siteUrl
       if (place === 1) {
         paragraphs.push(`${finisher.name} is the first to finish “${book.title}”.`)
       } else {
-        paragraphs.push(`${finisher.name} has finished “${book.title}” — that's ${place} of ${members.length} done.`)
+        paragraphs.push(
+          `${finisher.name} has finished “${book.title}” — that's ${place} of ${members.length} done.`
+        )
       }
 
       if (lastOneLeft) {
@@ -390,7 +402,10 @@ export async function notifyFinished(bookId: string, finisherId: string, siteUrl
       const subject = lastOneLeft
         ? `You're the last one reading ${book.title}`
         : `${finisher.name} finished ${book.title}`
-      const button = { href: siteUrl, label: isReading ? 'I finished it too' : 'See the finish line' }
+      const button = {
+        href: siteUrl,
+        label: isReading ? 'I finished it too' : 'See the finish line',
+      }
       return {
         subject,
         text: plainText(subject, paragraphs, button),
@@ -550,35 +565,36 @@ export async function notifyDeadlines(siteUrl: string): Promise<number> {
         : `${doneCount} of ${members.length} ${doneCount === 1 ? 'has' : 'have'} already finished.`
     const button = { href: siteUrl, label: 'Open Book Club' }
 
-    if (!pushOnly) await sendToAll(admin, logId, stillReading, (member) => {
-      let subject: string
-      let paragraphs: string[]
-      if (due.kind === 'week_left') {
-        const left = due.daysLeft === 7 ? 'One week' : `${due.daysLeft} days`
-        subject = `${left} left to finish ${book.title}`
-        paragraphs = [
-          `${left} to go, ${member.name}: the club is aiming to finish “${book.title}” by ${formatDate(
-            book.target_finish_date,
-            { withYear: false }
-          )}.`,
-          schedule.onPacePage !== null && book.page_count
-            ? `On an even pace you'd be around page ${Math.max(1, schedule.onPacePage)} of ${
-                book.page_count
-              } today. ${progress}`
-            : progress,
-        ]
-      } else {
-        subject = `Today is the finish date for ${book.title}`
-        paragraphs = [
-          `Today is the day the club set for finishing “${book.title}”, ${member.name}. ${progress}`,
-        ]
-      }
-      return {
-        subject,
-        text: plainText(subject, paragraphs, button),
-        html: renderFinishLineEmail({ headline: subject, paragraphs, button, ...card }),
-      }
-    })
+    if (!pushOnly)
+      await sendToAll(admin, logId, stillReading, (member) => {
+        let subject: string
+        let paragraphs: string[]
+        if (due.kind === 'week_left') {
+          const left = due.daysLeft === 7 ? 'One week' : `${due.daysLeft} days`
+          subject = `${left} left to finish ${book.title}`
+          paragraphs = [
+            `${left} to go, ${member.name}: the club is aiming to finish “${book.title}” by ${formatDate(
+              book.target_finish_date,
+              { withYear: false }
+            )}.`,
+            schedule.onPacePage !== null && book.page_count
+              ? `On an even pace you'd be around page ${Math.max(1, schedule.onPacePage)} of ${
+                  book.page_count
+                } today. ${progress}`
+              : progress,
+          ]
+        } else {
+          subject = `Today is the finish date for ${book.title}`
+          paragraphs = [
+            `Today is the day the club set for finishing “${book.title}”, ${member.name}. ${progress}`,
+          ]
+        }
+        return {
+          subject,
+          text: plainText(subject, paragraphs, button),
+          html: renderFinishLineEmail({ headline: subject, paragraphs, button, ...card }),
+        }
+      })
 
     const left =
       due.kind === 'due_today'
@@ -629,7 +645,10 @@ export async function notifyReply(
       .select('user_id, book_id')
       .eq('id', id)
       .maybeSingle(),
-    admin.from('comments').select('user_id').eq(isNote ? 'note_id' : 'quote_id', id),
+    admin
+      .from('comments')
+      .select('user_id')
+      .eq(isNote ? 'note_id' : 'quote_id', id),
     admin.from('profiles').select('display_name').eq('id', replierId).maybeSingle(),
   ])
   if (!parent || !replier) return

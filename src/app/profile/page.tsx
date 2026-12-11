@@ -82,8 +82,9 @@ export default async function ProfilePage({
     ])
     const byId = new Map(
       (
-        (profiles as { id: string; display_name: string; in_pick_rotation?: boolean }[] | null) ??
-        []
+        (profiles as
+          | { id: string; display_name: string; in_pick_rotation?: boolean; hidden?: boolean }[]
+          | null) ?? []
       ).map((p) => [p.id, p])
     )
     members = (accounts?.users ?? [])
@@ -95,10 +96,13 @@ export default async function ProfilePage({
           email: account.email ?? '',
           inRotation: theirs?.in_pick_rotation !== false,
           pending: account.user_metadata?.needs_welcome === true,
+          hidden: theirs?.hidden === true,
+          isAdmin: isAdmin(account.id),
         }
       })
       .sort(
         (a, b) =>
+          Number(a.hidden) - Number(b.hidden) ||
           Number(a.pending) - Number(b.pending) ||
           Number(b.inRotation) - Number(a.inRotation) ||
           a.name.localeCompare(b.name)
@@ -240,7 +244,8 @@ export default async function ProfilePage({
           {members && (
             <section className="card space-y-3 p-5 sm:p-6">
               <h2 className="section-title">
-                Members <span className="title-count">{members.length}</span>
+                Members{' '}
+                <span className="title-count">{members.filter((m) => !m.hidden).length}</span>
               </h2>
               <MembersAdmin members={members} />
             </section>
