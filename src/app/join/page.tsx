@@ -18,8 +18,7 @@ export default function JoinPage() {
           <p className="eyebrow">You&apos;re invited</p>
           <h1 className="mt-1 text-4xl font-semibold text-stone-900">Join the Book Club</h1>
           <p className="mt-2 text-sm text-stone-500">
-            Enter your email and we&apos;ll send a link. Open it to choose a password and a picture,
-            and you&apos;re in.
+            Three short steps, about two minutes.
           </p>
         </div>
         <div className="card p-6 sm:p-8">

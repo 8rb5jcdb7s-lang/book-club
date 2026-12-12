@@ -1,18 +1,21 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { getSessionUser } from '@/lib/supabase/user'
-import { finishWelcome } from '@/lib/actions/profile'
 import AvatarUploader from '@/components/AvatarUploader'
-import { BioForm, DisplayNameForm, PasswordForm } from '@/components/ProfileForms'
+import Steps, { JOIN_STEPS } from '@/components/Steps'
+import { EssentialsForm, FinishForm } from '@/components/WelcomeForms'
 
 export const metadata: Metadata = { title: 'Welcome' }
 
-export default async function WelcomePage() {
+export default async function WelcomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ step?: string }>
+}) {
   const supabase = await createClient()
   const {
     data: { user },
-  } = await getSessionUser(supabase)
+  } = await supabase.auth.getUser()
   if (!user) redirect('/join')
 
   const { data: profile } = await supabase
@@ -22,64 +25,53 @@ export default async function WelcomePage() {
     .maybeSingle()
   const displayName = profile?.display_name ?? user.email?.split('@')[0] ?? 'Member'
 
-  const steps = [
-    {
-      title: 'Choose a password',
-      hint: 'At least 8 characters.',
-      body: <PasswordForm />,
-    },
-    {
-      title: 'Add a picture',
-      hint: null,
-      body: (
-        <AvatarUploader userId={user.id} name={displayName} url={profile?.avatar_url ?? null} />
-      ),
-    },
-    {
-      title: 'Your name',
-      hint: null,
-      body: <DisplayNameForm displayName={displayName} />,
-    },
-    {
-      title: 'A line about you',
-      hint: null,
-      body: <BioForm bio={profile?.bio ?? ''} />,
-    },
-  ]
+  // The password is the one thing that can't be skipped: until it's chosen,
+  // the page stays on its first part.
+  const { step } = await searchParams
+  const essentialsDone = user.user_metadata?.password_set === true
+  const part = essentialsDone && step !== '1' ? 2 : 1
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div>
+    <div className="mx-auto max-w-xl space-y-6">
+      <div className="text-center">
         <p className="eyebrow">Welcome to the Book Club</p>
-        <h1 className="page-title mt-1">Let&apos;s set you up</h1>
+        <h1 className="page-title mt-1">Set up your profile</h1>
         <p className="mt-1 text-sm text-stone-500">Signed in as {user.email}</p>
       </div>
 
-      <ol className="space-y-4">
-        {steps.map((step, index) => (
-          <li key={step.title} className="card space-y-4 p-5 sm:p-6">
-            <div className="flex items-center gap-3">
-              <span
-                aria-hidden
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-sun font-serif font-semibold text-ink"
-              >
-                {index + 1}
-              </span>
-              <div>
-                <h2 className="section-title">{step.title}</h2>
-                {step.hint && <p className="text-sm text-stone-500">{step.hint}</p>}
-              </div>
-            </div>
-            {step.body}
-          </li>
-        ))}
-      </ol>
+      <Steps steps={JOIN_STEPS} current={2} />
 
-      <form action={finishWelcome} className="flex flex-wrap items-center gap-3">
-        <button type="submit" className="btn btn-primary">
-          Done, take me to the club
-        </button>
-      </form>
+      {part === 1 ? (
+        <section className="card space-y-5 p-5 sm:p-6">
+          <div>
+            <p className="eyebrow">Part 1 of 2</p>
+            <h2 className="section-title mt-1">The essentials</h2>
+            <p className="mt-1 text-sm text-stone-500">
+              Both are needed. The password is what you&apos;ll sign in with from now on.
+            </p>
+          </div>
+          <EssentialsForm displayName={displayName} />
+        </section>
+      ) : (
+        <section className="card space-y-5 p-5 sm:p-6">
+          <div>
+            <p className="eyebrow">Part 2 of 2</p>
+            <h2 className="section-title mt-1">The extras</h2>
+            <p className="mt-1 text-sm text-stone-500">
+              Name and password saved ✓ You&apos;re in. These two are optional.
+            </p>
+          </div>
+          <div>
+            <p className="label">
+              A picture
+              <span className="ml-1.5 text-xs font-bold text-stone-400">Optional</span>
+            </p>
+            <AvatarUploader userId={user.id} name={displayName} url={profile?.avatar_url ?? null} />
+            <p className="hint">Saved as soon as you choose it.</p>
+          </div>
+          <FinishForm bio={profile?.bio ?? ''} />
+        </section>
+      )}
     </div>
   )
 }

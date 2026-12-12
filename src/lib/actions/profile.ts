@@ -176,9 +176,60 @@ export async function sendTestEmail(): Promise<TestEmailResult> {
   return { ok: true, message: `Sent to ${user.email}. Everything is set up.` }
 }
 
-/** The welcome page's last button: the new member has been shown round. */
-export async function finishWelcome(): Promise<void> {
+/**
+ * The welcome page's first step: the two things a new member has to choose,
+ * saved together so there is one button to press.
+ */
+export async function saveEssentials(
+  _prevState: ProfileFormState,
+  formData: FormData
+): Promise<ProfileFormState> {
   const supabase = await createClient()
+  const {
+    data: { user },
+  } = await getSessionUser(supabase)
+  if (!user) return { error: 'Not signed in.' }
+
+  const displayName = String(formData.get('display_name') ?? '').trim()
+  const password = String(formData.get('password') ?? '')
+  const confirm = String(formData.get('confirm') ?? '')
+  if (!displayName) return { error: 'Enter your name.' }
+  if (displayName.length > 40) return { error: 'Keep your name under 40 characters.' }
+  if (password.length < 8) return { error: 'Your password needs at least 8 characters.' }
+  if (password !== confirm) return { error: "The two passwords don't match." }
+
+  const { error: nameError } = await supabase
+    .from('profiles')
+    .update({ display_name: displayName })
+    .eq('id', user.id)
+  if (nameError) return { error: nameError.message }
+
+  const { error } = await supabase.auth.updateUser({ password, data: { password_set: true } })
+  if (error) return { error: error.message }
+
+  revalidatePath('/', 'layout')
+  redirect('/welcome?step=2')
+}
+
+/**
+ * The welcome page's last button: saves the optional line about them, marks
+ * the member as shown round, and sends them on.
+ */
+export async function finishWelcome(formData: FormData): Promise<void> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await getSessionUser(supabase)
+  if (!user) redirect('/join')
+
+  const bio = String(formData.get('bio') ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 160)
+  // The bio column is added by a migration; without it the bio is skipped.
+  if (bio) await supabase.from('profiles').update({ bio }).eq('id', user.id)
+
   await supabase.auth.updateUser({ data: { needs_welcome: false } })
-  redirect('/')
+  revalidatePath('/', 'layout')
+  redirect(formData.get('then') === 'goodreads' ? `/members/${user.id}?import=goodreads#personals` : '/')
 }

@@ -2,6 +2,7 @@
 
 import { useSessionValue } from '@/lib/useSessionValue'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import BookCover from '@/components/BookCover'
 import BookSearch from '@/components/BookSearch'
@@ -76,7 +77,11 @@ export default function PersonalShelf({
   const setSort = (next: PersonalSort) => setSort_(next)
   const [search, setSearch] = useState('')
   // The add box stays folded away behind a button until it's wanted.
-  const [adding, setAdding] = useState(books.length === 0)
+  // Arriving from the welcome page with "?import=goodreads" opens the import steps.
+  const cameToImport = useSearchParams().get('import') === 'goodreads'
+  const [adding, setAdding] = useState(books.length === 0 || (isOwner && cameToImport))
+  const [importing, setImporting] = useState(cameToImport)
+  const [dragging, setDragging] = useState(false)
   // The search text while matching a book by hand; null when that's closed.
   const [rematch, setRematch] = useState<string | null>(null)
   const unmatched = isOwner ? books.filter(needsMatch).length : 0
@@ -342,14 +347,15 @@ export default function PersonalShelf({
             />
             <button
               type="button"
-              onClick={() => fileInput.current?.click()}
+              onClick={() => setImporting((open) => !open)}
               disabled={isPending}
+              aria-expanded={importing}
               className="btn btn-secondary btn-sm"
             >
               Import from Goodreads
             </button>
             <span className="text-stone-500">
-              Upload your export file (Goodreads → My Books → Import and export → Export Library).
+              Your whole reading history, ratings and dates included. Takes about a minute.
             </span>
             {imported > 0 && (
               <button
@@ -362,6 +368,92 @@ export default function PersonalShelf({
               </button>
             )}
           </div>
+
+          {importing && !found && (
+            <div
+              onDragOver={(e) => {
+                e.preventDefault()
+                setDragging(true)
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault()
+                setDragging(false)
+                readFile(e.dataTransfer.files?.[0])
+              }}
+              className={`panel p-4 text-sm ${dragging ? 'border-ink bg-sun/30' : ''}`}
+            >
+              <ol className="space-y-4">
+                {[
+                  {
+                    title: 'Open your Goodreads export page',
+                    body: (
+                      <>
+                        <a
+                          href="https://www.goodreads.com/review/import"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="btn btn-secondary btn-sm"
+                        >
+                          Open Goodreads ↗
+                        </a>
+                        <p className="hint">
+                          It opens in a new tab. Sign in to Goodreads there if it asks. On a phone,
+                          use the browser: the Goodreads app doesn&apos;t have this page.
+                        </p>
+                      </>
+                    ),
+                  },
+                  {
+                    title: 'Press “Export Library”, then the link that appears',
+                    body: (
+                      <p className="hint">
+                        After a few seconds a link called “Your export from…” shows up under the
+                        button. Press it to download the file.
+                      </p>
+                    ),
+                  },
+                  {
+                    title: 'Come back here and give us the file',
+                    body: (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => fileInput.current?.click()}
+                          disabled={isPending}
+                          className="btn btn-primary btn-sm"
+                        >
+                          Choose the file
+                        </button>
+                        <p className="hint">
+                          It&apos;s called goodreads_library_export.csv and is usually in Downloads
+                          (Files on an iPhone). On a computer you can also drag it onto this box.
+                        </p>
+                      </>
+                    ),
+                  },
+                ].map((step, index) => (
+                  <li key={step.title} className="flex gap-3">
+                    <span
+                      aria-hidden
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-sun font-serif text-sm font-semibold text-ink"
+                    >
+                      {index + 1}
+                    </span>
+                    <div className="min-w-0 space-y-1.5">
+                      <p className="font-bold text-ink">{step.title}</p>
+                      {step.body}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-4 border-t-2 border-stone-200 pt-3 text-xs text-stone-500">
+                You&apos;ll see what was found before anything is added. Only books you&apos;ve read
+                or are reading come over, nothing is sent back to Goodreads, and you can undo the
+                whole import.
+              </p>
+            </div>
+          )}
 
           {found && (
             <div className="panel space-y-3 p-4 text-sm">
