@@ -1,5 +1,6 @@
 import BackLink from '@/components/BackLink'
 import type { Metadata } from 'next'
+import Stars from '@/components/Stars'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import Avatar from '@/components/Avatar'
@@ -20,15 +21,6 @@ import type { Favorite } from '@/lib/favorites'
 export const metadata: Metadata = { title: 'Personal read' }
 
 type Row = PersonalBook & { goodreads_book_id?: string | null; open_library_id?: string | null }
-
-function Stars({ value }: { value: number }) {
-  return (
-    <span className="tracking-tight text-amber-500" aria-label={`${value} out of 5 stars`}>
-      {'★'.repeat(Math.round(value))}
-      <span className="text-stone-300">{'★'.repeat(5 - Math.round(value))}</span>
-    </span>
-  )
-}
 
 /** One book a member read outside the club: what it is and what they made of it. */
 export default async function PersonalBookPage({ params }: { params: Promise<{ id: string }> }) {

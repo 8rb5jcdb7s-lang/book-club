@@ -33,26 +33,51 @@ export default function PersonalFieldsForm({
 
       <div>
         <p className="label">Your rating</p>
-        <div className="flex items-center gap-1">
-          {[1, 2, 3, 4, 5].map((n) => (
-            <button
-              key={n}
-              type="button"
-              aria-label={`${n} ${n === 1 ? 'star' : 'stars'}`}
-              aria-pressed={fields.rating === n}
-              // Tapping the current rating again clears it.
-              onClick={() => onChange('rating', fields.rating === n ? null : n)}
-              className={`text-3xl leading-none transition-transform hover:scale-110 ${
-                fields.rating !== null && n <= fields.rating ? 'text-amber-500' : 'text-stone-300'
-              }`}
-            >
-              ★
-            </button>
-          ))}
-          <span className="ml-2 text-xs text-stone-500">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="flex items-center" role="group" aria-label="Rating in half stars">
+            {[1, 2, 3, 4, 5].map((n) => {
+              const fill =
+                fields.rating === null ? 0 : Math.max(0, Math.min(1, fields.rating - n + 1))
+              return (
+                <span key={n} className="relative px-0.5 text-4xl leading-none text-stone-300">
+                  ★
+                  <span
+                    aria-hidden
+                    className="absolute inset-y-0 left-0.5 overflow-hidden text-amber-500"
+                    style={{ width: `calc((100% - 0.25rem) * ${fill})` }}
+                  >
+                    ★
+                  </span>
+                  {/* Left half of the star is the half, right half the whole. */}
+                  {[n - 0.5, n].map((score) => (
+                    <button
+                      key={score}
+                      type="button"
+                      aria-label={`${score} ${score === 1 ? 'star' : 'stars'}`}
+                      aria-pressed={fields.rating === score}
+                      // Tapping the current rating again clears it.
+                      onClick={() => onChange('rating', fields.rating === score ? null : score)}
+                      className={`absolute inset-y-0 w-1/2 ${score === n ? 'right-0' : 'left-0'}`}
+                    />
+                  ))}
+                </span>
+              )
+            })}
+          </div>
+          <span className="text-xs text-stone-500">
             {fields.rating === null ? 'Not rated' : `${fields.rating} of 5`}
           </span>
+          {fields.rating !== null && (
+            <button
+              type="button"
+              onClick={() => onChange('rating', null)}
+              className="text-xs font-bold text-stone-500 underline decoration-stone-300 underline-offset-2 hover:text-ink"
+            >
+              Clear
+            </button>
+          )}
         </div>
+        <p className="hint">Tap the left side of a star for a half.</p>
       </div>
 
       {fields.status === 'read' && (

@@ -250,7 +250,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
             />
             {isMe && (
               <Link href="/profile" className="btn btn-secondary btn-sm">
-                Edit profile &amp; settings
+                Settings
               </Link>
             )}
           </div>

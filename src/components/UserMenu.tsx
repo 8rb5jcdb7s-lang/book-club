@@ -63,12 +63,9 @@ export default function UserMenu({
           className="confirm-dialog absolute right-0 z-40 mt-2 w-52 rounded-2xl border-2 border-ink bg-white p-1.5 shadow-[0_4px_0_0_var(--color-ink)]"
         >
           <Link role="menuitem" href={`/members/${userId}`} className={item}>
-            Your page
+            Your profile
           </Link>
           <Link role="menuitem" href="/profile" className={item}>
-            Edit profile
-          </Link>
-          <Link role="menuitem" href="/profile?tab=settings" className={item}>
             Settings
           </Link>
           <hr className="my-1 border-stone-200" />

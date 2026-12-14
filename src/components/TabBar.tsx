@@ -108,7 +108,7 @@ export default function TabBar({
           )
         })}
         <Link
-          href="/profile"
+          href={`/members/${userId}`}
           aria-current={youActive ? 'page' : undefined}
           className={item(youActive)}
         >

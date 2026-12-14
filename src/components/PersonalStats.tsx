@@ -1,4 +1,5 @@
 import CoverPopover, { type PopoverBook } from '@/components/CoverPopover'
+import { starText } from '@/components/Stars'
 import StatsPages from '@/components/StatsPages'
 import { deepStats, sharedShelf, type Group } from '@/lib/personalInsights'
 import { personalStats, type PersonalBook } from '@/lib/personals'
@@ -398,7 +399,7 @@ export default function PersonalStats({
       {deep.lowest.length > 0 && (
         <div>
           <p className="label mb-2">Didn’t land</p>
-          {shelf('Two stars or fewer', deep.lowest, (b) => '★'.repeat(Math.round(b.rating ?? 0)))}
+          {shelf('Two stars or fewer', deep.lowest, (b) => starText(b.rating ?? 0))}
         </div>
       )}
       <p className="hint">Hours assume about 45 pages an hour.</p>
@@ -501,8 +502,8 @@ export default function PersonalStats({
                 <span className="font-serif font-semibold text-ink">{split.book.title}</span>
                 <span className="text-stone-500">
                   {' '}
-                  · {isMe ? 'you' : 'them'} {'★'.repeat(Math.round(split.mine))}, {split.name}{' '}
-                  {'★'.repeat(Math.round(split.theirs))}
+                  · {isMe ? 'you' : 'them'} {starText(split.mine)}, {split.name}{' '}
+                  {starText(split.theirs)}
                 </span>
               </CoverPopover>
             ))}

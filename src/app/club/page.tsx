@@ -2,6 +2,7 @@ import FavoritePopup from '@/components/FavoritePopup'
 import HeartIcon from '@/components/HeartIcon'
 import { resolveFavorites, type Favorite } from '@/lib/favorites'
 import type { Metadata } from 'next'
+import Stars from '@/components/Stars'
 import Link from 'next/link'
 import Avatar from '@/components/Avatar'
 import BadgeToken from '@/components/BadgeToken'
@@ -14,15 +15,6 @@ import { getSessionUser } from '@/lib/supabase/user'
 import type { Book, BookFinish, Profile, Quote, RatingNote } from '@/lib/types'
 
 export const metadata: Metadata = { title: 'Club' }
-
-function Stars({ value }: { value: number }) {
-  return (
-    <span className="tracking-tight text-amber-500" aria-label={`${value} out of 5 stars`}>
-      {'★'.repeat(Math.round(value))}
-      <span className="text-stone-300">{'★'.repeat(5 - Math.round(value))}</span>
-    </span>
-  )
-}
 
 /** Something a member did lately, for the feed. */
 type Happening = {

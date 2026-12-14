@@ -8,6 +8,7 @@ import BookCover from '@/components/BookCover'
 import BookSearch from '@/components/BookSearch'
 import HoverPeek from '@/components/HoverPeek'
 import PersonalFieldsForm from '@/components/PersonalFieldsForm'
+import Stars from '@/components/Stars'
 import {
   addPersonalBook,
   deletePersonalBook,
@@ -32,18 +33,6 @@ import { toast } from '@/lib/toast'
 
 const FIRST_SHOWN = 12
 const BATCH = 6
-
-function Stars({ value, className = '' }: { value: number; className?: string }) {
-  return (
-    <span
-      className={`tracking-tight text-amber-500 ${className}`}
-      aria-label={`${value} out of 5 stars`}
-    >
-      {'★'.repeat(Math.round(value))}
-      <span className="text-stone-300">{'★'.repeat(5 - Math.round(value))}</span>
-    </span>
-  )
-}
 
 /** What's being added or edited in the dialog. */
 type Draft = {

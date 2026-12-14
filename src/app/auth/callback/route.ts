@@ -37,7 +37,7 @@ export async function GET(request: Request) {
         type === 'invite' || (await isNew())
           ? '/welcome'
           : type === 'recovery'
-            ? '/profile?tab=settings'
+            ? '/profile'
             : next
       return NextResponse.redirect(`${origin}${destination}`)
     }

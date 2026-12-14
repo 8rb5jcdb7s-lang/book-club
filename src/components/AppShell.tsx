@@ -190,7 +190,7 @@ export default function AppShell({ pushReady = false }: { pushReady?: boolean })
             New books, finishes and deadlines.
           </p>
           <Link
-            href="/profile?tab=settings"
+            href="/profile"
             onClick={dismiss}
             className="btn btn-primary btn-sm shrink-0"
           >

@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import BackLink from '@/components/BackLink'
 import FavoritesPicker, { type Candidate } from '@/components/FavoritesPicker'
 import PersonalShelf from '@/components/PersonalShelf'
+import { starText } from '@/components/Stars'
 import { todayStr } from '@/lib/dates'
 import { resolveFavorites, type Favorite } from '@/lib/favorites'
 import type { PersonalBook } from '@/lib/personals'
@@ -64,7 +65,7 @@ export default async function FavoritesPage() {
         title: b.title,
         author: b.author,
         cover_url: b.cover_url,
-        rating: b.rating ? '★'.repeat(Math.round(b.rating)) : null,
+        rating: b.rating ? starText(b.rating) : null,
         weight: (b.rating ?? 0) / 5,
       })),
   ].sort((a, b) => b.weight - a.weight || a.title.localeCompare(b.title))

@@ -10,7 +10,6 @@ import AvatarUploader from '@/components/AvatarUploader'
 import PushSettings from '@/components/PushSettings'
 import { pushPublicKey } from '@/lib/push'
 import { mutedKinds } from '@/lib/pushKinds'
-import ScoreBadge from '@/components/ScoreBadge'
 import MembersAdmin, { type AdminMember } from '@/components/MembersAdmin'
 import { isAdmin } from '@/lib/admin'
 import {
@@ -21,7 +20,7 @@ import {
   TestEmailButton,
 } from '@/components/ProfileForms'
 
-export const metadata: Metadata = { title: 'Your profile' }
+export const metadata: Metadata = { title: 'Settings' }
 
 const EMAIL_KINDS: Record<string, string> = {
   book_started: 'New book',
@@ -43,7 +42,7 @@ export default async function ProfilePage({
   } = await getSessionUser(supabase)
   if (!user) redirect('/login')
   const admins = isAdmin(user.id)
-  const tab = asked === 'settings' ? 'settings' : asked === 'admin' && admins ? 'admin' : 'profile'
+  const tab = asked === 'admin' && admins ? 'admin' : 'settings'
 
   const { data: profile } = await supabase
     .from('profiles')
@@ -111,26 +110,6 @@ export default async function ProfilePage({
       )
   }
 
-  // Every book this member has rated, best first; unfinished ones at the end.
-  type MyRating = {
-    id: string
-    rating: number | null
-    did_not_finish?: boolean | null
-    book: { id: string; title: string; author: string | null } | null
-  }
-  const { data: ratingRows } = await supabase
-    .from('ratings_notes')
-    .select('*, book:books(id, title, author)')
-    .eq('user_id', user.id)
-  const myRatings = ((ratingRows as unknown as MyRating[] | null) ?? []).filter((r) => r.book)
-  const ranked = myRatings
-    .filter((r) => r.rating !== null)
-    .sort(
-      (a, b) =>
-        (b.rating as number) - (a.rating as number) || a.book!.title.localeCompare(b.book!.title)
-    )
-  const unfinished = myRatings.filter((r) => r.rating === null && r.did_not_finish)
-
   // How many devices this member has notifications on for (null until the
   // table exists).
   const { count: deviceCount } = await supabase
@@ -144,100 +123,31 @@ export default async function ProfilePage({
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="page-title">Your profile</h1>
+          <h1 className="page-title">Settings</h1>
           <p className="mt-1 text-sm text-stone-500">Signed in as {user.email}</p>
         </div>
         <Link href={`/members/${user.id}`} className="btn btn-secondary">
-          See your profile page
+          View my profile
         </Link>
       </div>
 
-      <nav aria-label="Profile sections" className="flex gap-2">
-        {[
-          ['profile', 'Profile', '/profile'],
-          ['settings', 'Settings', '/profile?tab=settings'],
-          ...(admins ? [['admin', 'Admin', '/profile?tab=admin']] : []),
-        ].map(([key, label, href]) => (
-          <Link
-            key={key}
-            href={href}
-            aria-current={tab === key ? 'page' : undefined}
-            className={`btn btn-sm ${tab === key ? 'bg-sun hover:bg-amber-400' : 'btn-secondary'}`}
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
-
-      {tab === 'profile' && (
-        <>
-          <section className="card space-y-6 p-5 sm:p-6">
-            <AvatarUploader userId={user.id} name={displayName} url={profile?.avatar_url ?? null} />
-            <hr className="border-stone-100" />
-            <DisplayNameForm displayName={displayName} />
-            <hr className="border-stone-100" />
-            <BioForm bio={profile?.bio ?? ''} />
-          </section>
-
-          <section className="card p-5 sm:p-6">
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="section-title">Your ratings</h2>
-              {ranked.length > 0 && (
-                <p className="text-sm text-stone-500">
-                  {ranked.length} rated · average{' '}
-                  {(
-                    ranked.reduce((sum, r) => sum + (r.rating as number), 0) / ranked.length
-                  ).toFixed(1)}
-                </p>
-              )}
-            </div>
-            {ranked.length === 0 && unfinished.length === 0 ? (
-              <p className="mt-3 text-sm text-stone-500">
-                You haven&apos;t rated anything yet. Open a book from History to give it a score.
-              </p>
-            ) : (
-              <ol className="mt-4 space-y-2">
-                {ranked.map((r, i) => (
-                  <li key={r.id}>
-                    <Link
-                      href={`/books/${r.book!.id}`}
-                      className="group flex items-center gap-3 rounded-2xl border-2 border-ink bg-white px-3 py-2 shadow-[0_3px_0_0_var(--color-ink)] transition-transform hover:-translate-y-0.5"
-                    >
-                      <span className="w-6 shrink-0 text-center font-serif text-lg font-semibold text-stone-400 tabular-nums">
-                        {i + 1}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-serif font-semibold text-ink group-hover:underline">
-                          {r.book!.title}
-                        </span>
-                        {r.book!.author && (
-                          <span className="block truncate text-xs text-stone-500">
-                            {r.book!.author}
-                          </span>
-                        )}
-                      </span>
-                      <ScoreBadge rating={r.rating as number} size="sm" decimals={0} />
-                    </Link>
-                  </li>
-                ))}
-                {unfinished.map((r) => (
-                  <li key={r.id}>
-                    <Link
-                      href={`/books/${r.book!.id}`}
-                      className="group flex items-center gap-3 rounded-2xl border-2 border-dashed border-stone-300 bg-white px-3 py-2"
-                    >
-                      <span className="w-6 shrink-0 text-center text-stone-300">–</span>
-                      <span className="min-w-0 flex-1 truncate font-serif font-semibold text-stone-600 group-hover:underline">
-                        {r.book!.title}
-                      </span>
-                      <span className="chip bg-stone-200">Did not finish</span>
-                    </Link>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
-        </>
+      {/* Only the admin has a second page to switch to. */}
+      {admins && (
+        <nav aria-label="Profile sections" className="flex gap-2">
+          {[
+            ['settings', 'Settings', '/profile'],
+            ...(admins ? [['admin', 'Admin', '/profile?tab=admin']] : []),
+          ].map(([key, label, href]) => (
+            <Link
+              key={key}
+              href={href}
+              aria-current={tab === key ? 'page' : undefined}
+              className={`btn btn-sm ${tab === key ? 'bg-sun hover:bg-amber-400' : 'btn-secondary'}`}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
       )}
 
       {tab === 'admin' && members && (
@@ -251,6 +161,15 @@ export default async function ProfilePage({
 
       {tab === 'settings' && (
         <>
+          <section className="card space-y-6 p-5 sm:p-6">
+            <h2 className="section-title">Your details</h2>
+            <AvatarUploader userId={user.id} name={displayName} url={profile?.avatar_url ?? null} />
+            <hr className="border-stone-100" />
+            <DisplayNameForm displayName={displayName} />
+            <hr className="border-stone-100" />
+            <BioForm bio={profile?.bio ?? ''} />
+          </section>
+
           <section className="card space-y-3 p-5 sm:p-6">
             <h2 className="section-title">Notifications</h2>
             <PushSettings

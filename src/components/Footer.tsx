@@ -33,7 +33,7 @@ export default async function Footer() {
           <Link href="/stats" className="hover:text-ink">
             Stats
           </Link>
-          <Link href="/profile?tab=settings" className="hover:text-ink">
+          <Link href="/profile" className="hover:text-ink">
             Settings
           </Link>
         </nav>
